@@ -1,0 +1,11 @@
+{
+  "solution": {
+    "path": "../../SharpTestBench.slnx",
+    "projects": [
+      "src/SharpTestBench/SharpTestBench.csproj",
+      "tests/SharpTestBench.Tools.Tests/SharpTestBench.Tools.Tests.csproj",
+      "tests/RunnerProcessFixture/RunnerProcessFixture.csproj",
+      "tests/SharpTestBench.Endurance.Mutation.Tests/SharpTestBench.Endurance.Mutation.Tests.csproj"
+    ]
+  }
+}

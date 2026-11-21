@@ -10,7 +10,7 @@ class Tests(unittest.TestCase):
     def verify(self, rows, names, seeds=None):
         payload=dict(rows=rows,count=len(rows),names=names)
         if seeds is not None: payload['expectedSeeds']=seeds
-        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net10.0/RunnerValidation.dll'),'results'],input=json.dumps(payload),text=True,capture_output=True,check=True,timeout=30)
+        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net11.0/RunnerValidation.dll'),'results'],input=json.dumps(payload),text=True,capture_output=True,check=True,timeout=30)
         return json.loads(result.stdout)
 
     def row(self,name='Entry.Test',seed=17,status='passed'):

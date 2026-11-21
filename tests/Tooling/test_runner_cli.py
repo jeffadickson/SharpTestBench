@@ -17,7 +17,7 @@ class Tests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.folder = Path(self.temp.name)
         self.cli = Path(os.environ.get('STB_RUNNER_CLI_DLL', str(
-            ROOT / 'tools/SharpTestBench.Runner/bin/Release/net10.0/SharpTestBench.Runner.dll')))
+            ROOT / 'tools/SharpTestBench.Runner/bin/Release/net11.0/SharpTestBench.Runner.dll')))
 
     def run_cli(self, *args):
         return subprocess.run(['dotnet', str(self.cli), *map(str, args)],

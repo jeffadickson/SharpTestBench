@@ -58,7 +58,7 @@ internal static class LegacyRunCommand
         var compileConfig = LegacyCompileOptions.Create(options,simulator,top,selectedSources);
         var selectedName = simulator is "ghdl" or "nvc" ? "VhdlIntegration" : project;
         var selectedDll = options.Get("--assembly") is string requestedAssembly ? Path.ChangeExtension(Path.GetFullPath(requestedAssembly),".dll") : context.At($"tests/{selectedName}/bin/Release/net10.0/{selectedName}.dll");
-        var inputPaths = selectedSources.Concat(new[] { selectedDll, Path.ChangeExtension(selectedDll,".runtimeconfig.json"), Path.ChangeExtension(selectedDll,".deps.json"), host }).ToList();
+        var inputPaths = selectedSources.Concat(new[] { selectedDll, Path.ChangeExtension(selectedDll,".runtimeconfig.json"), Path.ChangeExtension(selectedDll,".runtimeconfig.dev.json"), Path.ChangeExtension(selectedDll,".deps.json"), host }).ToList();
         if (Directory.Exists(Path.GetDirectoryName(selectedDll))) inputPaths.AddRange(Directory.EnumerateFiles(Path.GetDirectoryName(selectedDll)!,"*.dll"));
         if (options.Get("--sim-executable") is string selectedSimulator) inputPaths.Add(Path.GetFullPath(selectedSimulator));
         string? logPath = options.Get("--log-json") is string selectedLog ? Path.GetFullPath(selectedLog) : Environment.GetEnvironmentVariable("CS_LOG_JSON") is string inheritedLog ? Path.GetFullPath(inheritedLog,work) : null;
@@ -68,7 +68,7 @@ internal static class LegacyRunCommand
         if (!noBuild)
         {
             var nativeOutput=Path.Combine(work,NativeBuildCommand.HostName);
-            var buildInputs=selectedSources.Concat(new[] { selectedDll,Path.ChangeExtension(selectedDll,".runtimeconfig.json"),Path.ChangeExtension(selectedDll,".deps.json") }).ToList();
+            var buildInputs=selectedSources.Concat(new[] { selectedDll,Path.ChangeExtension(selectedDll,".runtimeconfig.json"),Path.ChangeExtension(selectedDll,".runtimeconfig.dev.json"),Path.ChangeExtension(selectedDll,".deps.json") }).ToList();
             if (!pathComparer.Equals(RunnerManifestCommand.RealPath(host),RunnerManifestCommand.RealPath(nativeOutput))) buildInputs.Add(host);
             LegacyArtifacts.Validate(buildInputs,[nativeOutput,Path.Combine(work,"native-vectorization.txt"),Path.Combine(work,"native-build.json")],includeDirectories:compileConfig.IncludeDirectories);
             if (!options.Has("--assembly")) LegacyArtifacts.Validate(selectedSources,[],[context.At($"tests/{selectedName}/bin"),context.At($"tests/{selectedName}/obj")],compileConfig.IncludeDirectories);

@@ -5,10 +5,10 @@
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/jeffadickson/SharpTestBench</PackageProjectUrl>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
-    <!-- Emit standard C# XML documentation beside every assembly. Existing missing
-         comments remain visible warnings; tools/documentation.py gates library debt. -->
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);CS1591</WarningsNotAsErrors>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>10.0</AnalysisLevel>
     <Deterministic>true</Deterministic>
     <!-- Retain source-generator documents under obj so coverage can display
          the generated lines already included in its counters. -->

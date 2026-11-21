@@ -68,7 +68,7 @@ public sealed class RunnerCoverageTests
     public void InvalidCliCollectionCannotPublishCompletion(string failure)
     {
         var root = Path.Combine(Path.GetTempPath(), "runner-cli-coverage-" + Guid.NewGuid().ToString("N"));
-        var source = Path.Combine(root, "tools/SharpTestBench.Runner/bin/Release/net10.0"); Directory.CreateDirectory(source);
+        var source = Path.Combine(root, "tools/SharpTestBench.Runner/bin/Release/net11.0"); Directory.CreateDirectory(source);
         var output = Path.Combine(root, "build/code-coverage"); Directory.CreateDirectory(output);
         try
         {

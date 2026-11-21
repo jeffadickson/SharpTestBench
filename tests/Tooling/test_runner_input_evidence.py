@@ -13,7 +13,7 @@ class Tests(unittest.TestCase):
         self.file=self.folder/'input.txt';self.file.write_bytes(b'original')
 
     def probe(self,mode,payload):
-        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net10.0/RunnerValidation.dll'),mode],input=json.dumps(payload),text=True,capture_output=True,check=True)
+        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net11.0/RunnerValidation.dll'),mode],input=json.dumps(payload),text=True,capture_output=True,check=True)
         return json.loads(result.stdout)
 
     def snapshot(self,paths=None,before=None):

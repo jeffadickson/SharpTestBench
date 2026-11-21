@@ -80,15 +80,24 @@ const char *cs_bind_gpi(void) {
     static char error[512];
     if (bound) return NULL;
     const char *gpi_path = getenv("CS_GPI_LIBRARY");
-    if (!gpi_path) gpi_path = "libgpi.so";
+    if (!gpi_path || !*gpi_path) {
+#if defined(_WIN32)
+        gpi_path = "gpi.dll";
+#elif defined(__APPLE__)
+        gpi_path = "libgpi.dylib";
+#else
+        gpi_path = "libgpi.so";
+#endif
+    }
+    void *loaded = NULL;
 #ifdef _WIN32
     const wchar_t *wide_gpi = _wgetenv(L"CS_GPI_LIBRARY");
-    if (!gpi) gpi = (void *)LoadLibraryW(wide_gpi ? wide_gpi : L"gpi.dll");
-    (void)gpi_path;
+    loaded = (void *)LoadLibraryW((wide_gpi && *wide_gpi) ? wide_gpi : L"gpi.dll");
 #else
-    if (!gpi) gpi = dlopen(gpi_path, RTLD_NOW | RTLD_LOCAL);
+    loaded = dlopen(gpi_path, RTLD_NOW | RTLD_LOCAL);
 #endif
-    if (!gpi) { snprintf(error, sizeof error, "libgpi.so: %s", dlerror()); return error; }
+    if (!loaded) { snprintf(error, sizeof error, "%s: %s", gpi_path, dlerror()); return error; }
+    gpi = loaded;
     p_gpi_register_start_of_sim_time_callback = reinterpret_cast<decltype(p_gpi_register_start_of_sim_time_callback)>(dlsym(gpi, "gpi_register_start_of_sim_time_callback"));
     if (!p_gpi_register_start_of_sim_time_callback) return "missing GPI symbol: gpi_register_start_of_sim_time_callback";
     p_gpi_register_timed_callback = reinterpret_cast<decltype(p_gpi_register_timed_callback)>(dlsym(gpi, "gpi_register_timed_callback"));

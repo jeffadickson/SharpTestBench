@@ -32,16 +32,19 @@ public sealed class SignalReadBatch
     /// <summary>Number of values written by each snapshot.</summary>
     public int Count => handles.Length;
     /// <summary>Read into an exactly sized caller-owned span; no buffers are retained.</summary>
-    public unsafe void Read(Span<uint> destination)
+    public void Read(Span<uint> destination)
     {
         runtime.CheckThread();
         if (destination.Length != Count) throw new ArgumentException("Snapshot destination length mismatch");
         if (runtime.BatchTransfers)
         {
-            fixed (nint* h = handles)
-            fixed (uint* w = widths)
-            fixed (uint* v = destination)
-                PackedTransport.Check(Native.cs_v1_read_u32_batch(h, w, v, (uint)Count));
+            unsafe
+            {
+                fixed (nint* h = handles)
+                fixed (uint* w = widths)
+                fixed (uint* v = destination)
+                    PackedTransport.Check(Native.cs_v1_read_u32_batch(h, w, v, (uint)Count));
+            }
         }
         else
         {

@@ -17,6 +17,12 @@ internal sealed class CommandRunner : ICommandRunner
         var start = new ProcessStartInfo(arguments[0]) { WorkingDirectory = directory, UseShellExecute = false, RedirectStandardOutput = capture, RedirectStandardError = capture };
         foreach (var argument in arguments.Skip(1)) start.ArgumentList.Add(argument);
         if (environment is not null) foreach (var (name, value) in environment) start.Environment[name] = value;
+        if (capture)
+        {
+            // .NET 11 Console honors FORCE_COLOR even on redirected pipes; keep captured output ANSI-clean.
+            start.Environment.Remove("FORCE_COLOR");
+            if (!start.Environment.ContainsKey("NO_COLOR")) start.Environment["NO_COLOR"] = "1";
+        }
         return BoundedCapture.Run(start,timeout,check).GetAwaiter().GetResult();
     }
 }
@@ -38,15 +44,22 @@ internal sealed class ToolContext(string root, ICommandRunner? runner = null)
 }
 internal static class StrictJson
 {
+    static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+    static readonly UTF8Encoding Utf8NoBom = new(false);
     public static JsonDocument Parse(string text) => JsonInput.Parse(text);
     public static JsonDocument Read(string path) => Parse(JsonInput.Read(path));
     public static void Write(string path, object value)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var bytes = Utf8NoBom.GetBytes(JsonSerializer.Serialize(value, Indented) + "\n");
         try
         {
-            File.WriteAllText(pending, JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
+            using (var stream = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes);
+                stream.Flush(flushToDisk: true);
+            }
             File.Move(pending, path, true);
         }
         finally { File.Delete(pending); }

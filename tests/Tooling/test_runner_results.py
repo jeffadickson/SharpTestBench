@@ -10,7 +10,7 @@ import subprocess
 
 class Tests(unittest.TestCase):
     def verify(self, rows, count=1, names=None):
-        executable=ROOT/'tests/RunnerValidation/bin/Release/net10.0/RunnerValidation.dll'
+        executable=ROOT/'tests/RunnerValidation/bin/Release/net11.0/RunnerValidation.dll'
         payload={'rows':rows,'count':count,'names':names}
         result=subprocess.run(['dotnet',str(executable),'results'],input=json.dumps(payload),capture_output=True,text=True,check=True)
         return json.loads(result.stdout)

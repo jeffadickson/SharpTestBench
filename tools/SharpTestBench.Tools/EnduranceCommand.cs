@@ -73,7 +73,7 @@ internal static class EnduranceCommand
             using var process = Process.GetProcessById(owner.ProcessId);
             if (!process.HasExited && new DateTimeOffset(process.StartTime.ToUniversalTime()) == owner.ProcessStartedUtc) throw new IOException("Campaign owner is still alive");
         }
-        catch (ArgumentException) { }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
         // A crash between a ring-slot replacement and a checkpoint can leave a
         // stale capture hash. Omit that capture rather than inventing its content.
         foreach (string name in report.LogHashes.Keys.ToArray())

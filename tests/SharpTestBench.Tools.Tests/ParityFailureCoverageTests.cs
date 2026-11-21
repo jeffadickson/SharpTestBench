@@ -211,7 +211,7 @@ public sealed class ParityFailureCoverageTests
     [Fact] public void NativeLaunchUsesProductionRunnerAndExactManifestPath()
     {
         using var f = new Fixture(); f.Compare();
-        Assert.Equal(new[] { "dotnet", f.Context.At("tools/SharpTestBench.Runner/bin/Release/net10.0/SharpTestBench.Runner.dll"), "run", Path.Combine(f.Work, "manifest.json") }, f.Commands[1]);
+        Assert.Equal(new[] { "dotnet", f.Context.At("tools/SharpTestBench.Runner/bin/Release/net11.0/SharpTestBench.Runner.dll"), "run", Path.Combine(f.Work, "manifest.json") }, f.Commands[1]);
     }
     [Fact] public void MetricDestinationsAreIsolatedWithoutMutatingCallerEnvironment()
     {

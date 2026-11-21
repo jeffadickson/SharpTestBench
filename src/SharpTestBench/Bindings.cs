@@ -61,10 +61,7 @@ public static class Bindings
                     if (!visiting.Add(obj.Handle))
                         throw new InvalidOperationException("Cyclic HDL hierarchy");
                     string name = scopeName ?? className + "_Scope" + sequence++;
-                    var used = new HashSet<string>(StringComparer.Ordinal)
-                    {
-                        name
-                    };
+                    HashSet<string> used = [with(StringComparer.Ordinal), name];
                     var members = new List<(string Name, string Type, string Expression)>();
                     foreach (var child in obj.Children().DistinctBy(x => x.Name).OrderBy(x => x.Name, StringComparer.Ordinal))
                     {
@@ -81,7 +78,7 @@ public static class Bindings
                         source.AppendLine($" public {member.Type} @{member.Name} {{get;}}");
                     source.AppendLine($" public @{name}(HdlObject root) {{");
                     foreach (var member in members)
-                        source.AppendLine($"  @{member.Name} = {member.Expression};");
+                        source.AppendLine($"  this.@{member.Name} = {member.Expression};");
                     source.AppendLine(" }\n}");
                     classes.Add(source.ToString());
                     return ("@" + name, $"new @{name}({expression})");
@@ -95,6 +92,12 @@ public static class Bindings
         Describe(root, "root", 0, className);
         if (widths.Any(w => className == "Width" + w))
             throw new ArgumentException("Class name conflicts with generated width type");
+        foreach (int width in widths)
+        {
+            string marker = $" @Width{width} {{get;}}";
+            if (classes.Any(source => source.Contains(marker, StringComparison.Ordinal)))
+                throw new ArgumentException($"Member name Width{width} conflicts with generated width type");
+        }
         var output = new StringBuilder("// Generated from elaborated HDL. Constructors check widths and signs.\nusing SharpTestBench;\nnamespace " + string.Join(".", namespaceName.Split('.').Select(s => "@" + s)) + ";\n");
         foreach (int width in widths)
             output.AppendLine($"public readonly struct Width{width}:IWidth {{ public static int Bits => {width}; }}");

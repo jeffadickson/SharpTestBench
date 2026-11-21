@@ -51,28 +51,30 @@ if(!$sdk){
  $destination=Join-Path $store ('sdk-'+$pin.sdkVersion)
  if(Test-Path -LiteralPath $destination){throw 'Existing isolated SDK directory is incomplete or unrelated; preserve and inspect it rather than overwrite'}
  $archive=Join-Path $store ('sdk-download-'+[Guid]::NewGuid().ToString('N'))
- $http=[Net.Http.HttpClient]::new();$timeout=[Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(180))
  try{
-  $response=$http.GetAsync($uri,[Net.Http.HttpCompletionOption]::ResponseHeadersRead,$timeout.Token).GetAwaiter().GetResult()
-  $response.EnsureSuccessStatusCode()|Out-Null
-  $downloadStream=$response.Content.ReadAsStreamAsync($timeout.Token).GetAwaiter().GetResult()
-  $output=[IO.File]::Open($archive,[IO.FileMode]::CreateNew)
+  $http=[Net.Http.HttpClient]::new();$timeout=[Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(180))
   try{
-   $buffer=[byte[]]::new(65536);$total=0L
-   while(($count=$downloadStream.ReadAsync($buffer,0,$buffer.Length,$timeout.Token).GetAwaiter().GetResult()) -gt 0){$total+=$count;if($total -gt 536870912){throw 'SDK archive exceeds512MiB'};$output.Write($buffer,0,$count)}
-  }finally{$output.Dispose();$downloadStream.Dispose();$response.Dispose()}
- }finally{$timeout.Dispose();$http.Dispose()}
- if((Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash.ToLowerInvariant() -ne $download.sha512){throw 'SDK SHA512 mismatch; nothing was extracted or executed'}
- $staging=Join-Path $store ('sdk-staging-'+[Guid]::NewGuid().ToString('N'))
- if(Test-Path -LiteralPath $staging){throw 'SDK staging directory already exists; preserve it'}
- [IO.Directory]::CreateDirectory($staging)|Out-Null
- if($IsWindows){[IO.Compression.ZipFile]::ExtractToDirectory($archive,$staging,$false)}else{
-  $file=[IO.File]::OpenRead($archive);$gzip=[IO.Compression.GZipStream]::new($file,[IO.Compression.CompressionMode]::Decompress)
-  try{[System.Formats.Tar.TarFile]::ExtractToDirectory($gzip,$staging,$false)}finally{$gzip.Dispose();$file.Dispose()}
- }
- [IO.Directory]::Move($staging,$destination)
- $sdk=Get-PinnedSdk $destination
- if(!$sdk){throw 'Verified SDK payload could not execute; check documented OS prerequisites'}
+   $response=$http.GetAsync($uri,[Net.Http.HttpCompletionOption]::ResponseHeadersRead,$timeout.Token).GetAwaiter().GetResult()
+   $response.EnsureSuccessStatusCode()|Out-Null
+   $downloadStream=$response.Content.ReadAsStreamAsync($timeout.Token).GetAwaiter().GetResult()
+   $output=[IO.File]::Open($archive,[IO.FileMode]::CreateNew)
+   try{
+    $buffer=[byte[]]::new(65536);$total=0L
+    while(($count=$downloadStream.ReadAsync($buffer,0,$buffer.Length,$timeout.Token).GetAwaiter().GetResult()) -gt 0){$total+=$count;if($total -gt 536870912){throw 'SDK archive exceeds 512 MiB'};$output.Write($buffer,0,$count)}
+   }finally{$output.Dispose();$downloadStream.Dispose();$response.Dispose()}
+  }finally{$timeout.Dispose();$http.Dispose()}
+  if((Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash.ToLowerInvariant() -ne $download.sha512){throw 'SDK SHA512 mismatch; nothing was extracted or executed'}
+  $staging=Join-Path $store ('sdk-staging-'+[Guid]::NewGuid().ToString('N'))
+  if(Test-Path -LiteralPath $staging){throw 'SDK staging directory already exists; preserve it'}
+  [IO.Directory]::CreateDirectory($staging)|Out-Null
+  if($IsWindows){[IO.Compression.ZipFile]::ExtractToDirectory($archive,$staging,$false)}else{
+   $file=[IO.File]::OpenRead($archive);$gzip=[IO.Compression.GZipStream]::new($file,[IO.Compression.CompressionMode]::Decompress)
+   try{[System.Formats.Tar.TarFile]::ExtractToDirectory($gzip,$staging,$false)}finally{$gzip.Dispose();$file.Dispose()}
+  }
+  [IO.Directory]::Move($staging,$destination)
+  $sdk=Get-PinnedSdk $destination
+  if(!$sdk){throw 'Verified SDK payload could not execute; check documented OS prerequisites'}
+ }finally{if(Test-Path -LiteralPath $archive){Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue}}
 }
 $env:DOTNET_ROOT=Split-Path -Parent $sdk;$env:CS_DOTNET_ROOT=$env:DOTNET_ROOT;$env:Path=$env:DOTNET_ROOT+[IO.Path]::PathSeparator+$env:Path
 $env:DOTNET_CLI_TELEMETRY_OPTOUT='1';$env:DOTNET_NOLOGO='1';$env:STB_ENDURANCE_POWERSHELL_VERSION=$PSVersionTable.PSVersion.ToString()

@@ -9,7 +9,7 @@ import strict_json
 
 class Tests(unittest.TestCase):
     def native(self,text,mode='json'):
-        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net10.0/RunnerValidation.dll'),mode],input=text,text=True,encoding='utf-8',capture_output=True,check=True)
+        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net11.0/RunnerValidation.dll'),mode],input=text,text=True,encoding='utf-8',capture_output=True,check=True)
         return json.loads(result.stdout)['valid']
 
     def test_python_duplicate(self):

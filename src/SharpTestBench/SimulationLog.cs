@@ -27,7 +27,10 @@ internal static class SimulationLog
         {
             if (text == null || text.Length <= TextLimit) return text;
             truncated = true;
-            return text[..TextLimit];
+            int count = TextLimit;
+            if (count > 0 && char.IsHighSurrogate(text[count - 1]) && char.IsLowSurrogate(text[count]))
+                count--;
+            return text[..count];
         }
         var job = SimJob.Current;
         // Store exception text rather than retaining exceptions or arbitrary user objects.

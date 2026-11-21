@@ -9,11 +9,15 @@
   </Folder>
   <Folder Name="/examples/">
     <Project Path="examples/Arbiter/Arbiter.csproj" />
-    <Project Path="examples/FrameFifo/FrameFifo.csproj" />
-    <Project Path="examples/FrameDropFifo/FrameDropFifo.csproj" />
-    <Project Path="examples/PriorityEncoder/PriorityEncoder.csproj" />
+    <Project Path="examples/AxiMemory/AxiMemory.csproj" />
     <Project Path="examples/AxisRegister/AxisRegister.csproj" />
+    <Project Path="examples/Counter/Counter.csproj" />
+    <Project Path="examples/CpuCore/CpuCore.csproj" />
+    <Project Path="examples/DspFir/DspFir.csproj" />
+    <Project Path="examples/FrameDropFifo/FrameDropFifo.csproj" />
+    <Project Path="examples/FrameFifo/FrameFifo.csproj" />
     <Project Path="examples/Lfsr/Lfsr.csproj" />
+    <Project Path="examples/PriorityEncoder/PriorityEncoder.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SharpTestBench.Process.MutationSubject/SharpTestBench.Process.MutationSubject.csproj" />
@@ -29,6 +33,7 @@
     <Project Path="tests/RunnerValidation/RunnerValidation.csproj" />
     <Project Path="tests/SharpTestBench.Tools.Tests/SharpTestBench.Tools.Tests.csproj" />
     <Project Path="tests/DebugIntegration/DebugIntegration.csproj" />
+    <Project Path="tests/LayoutMetadata/LayoutMetadata.csproj" />
     <Project Path="tests/Benchmark/Benchmark.csproj" />
     <Project Path="tests/SharpTestBench.Generators.Tests/SharpTestBench.Generators.Tests.csproj" />
     <Project Path="tests/Integration/Integration.csproj" />

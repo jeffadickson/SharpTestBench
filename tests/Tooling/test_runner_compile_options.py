@@ -9,7 +9,7 @@ class Tests(unittest.TestCase):
         data={'schemaVersion':1,'simulator':'icarus','top':'top','sources':['top.sv'],'assembly':'a.dll','nativeHost':'host.so',
               'icarusBootstrap':'boot.vpi','gpiLibrary':'gpi.so','gpiImpl':'impl','dotnetRoot':'sdk','outputDirectory':'out','expectedTests':1}
         data.update(options)
-        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net10.0/RunnerValidation.dll'),'plan'],input=json.dumps(data),text=True,capture_output=True,check=True)
+        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net11.0/RunnerValidation.dll'),'plan'],input=json.dumps(data),text=True,capture_output=True,check=True)
         return json.loads(result.stdout)
 
     def test_default_standard(self):

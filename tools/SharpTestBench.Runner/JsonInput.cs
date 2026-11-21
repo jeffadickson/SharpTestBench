@@ -1,12 +1,17 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+#if NET11_0_OR_GREATER
+using System.Text.Unicode;
+#endif
 
 internal static class JsonInput
 {
     internal const int MaximumBytes = 16 * 1024 * 1024;
+    static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     internal static JsonDocument Parse(string text, bool manifest = false)
     {
-        if (System.Text.Encoding.UTF8.GetByteCount(text) > MaximumBytes)
+        if (Encoding.UTF8.GetByteCount(text) > MaximumBytes)
             throw new InvalidDataException("JSON exceeds the 16 MiB input limit.");
         var document = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 64 });
         try { Inspect(document.RootElement, manifest); return document; }
@@ -25,7 +30,13 @@ internal static class JsonInput
             if (bytes.Length + count > MaximumBytes) throw new InvalidDataException("JSON grew beyond the input limit.");
             bytes.Write(buffer, 0, count);
         }
-        var text = new System.Text.UTF8Encoding(false, true).GetString(bytes.ToArray());
+        ReadOnlySpan<byte> payload = bytes.GetBuffer().AsSpan(0, (int)bytes.Length);
+#if NET11_0_OR_GREATER
+        int invalidAt = Utf8.IndexOfInvalidSubsequence(payload);
+        if (invalidAt >= 0)
+            throw new DecoderFallbackException($"Invalid UTF-8 byte sequence at offset {invalidAt}.");
+#endif
+        var text = StrictUtf8.GetString(payload);
         return text.StartsWith('\uFEFF') ? text[1..] : text;
     }
 

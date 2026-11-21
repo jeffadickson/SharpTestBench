@@ -182,40 +182,50 @@ public sealed class TestContext
         var started = new TaskCompletionSource<T>();
         var job = new SimJob<T>(child, name ?? $"job-{jobs.Count + 1}", started.Task);
         jobs.Add(job);
-        Runtime.Enqueue(async () =>
+        Runtime.Enqueue(() => _ = RunJobAsync(job, child, started, body, onFailure));
+        return job;
+    }
+
+    async Task RunJobAsync<T>(SimJob<T> job, CancellationTokenSource child, TaskCompletionSource<T> started,
+        Func<CancellationToken, Task<T>> body, Action<Exception> onFailure)
+    {
+        // AsyncLocal is restored when this async method yields or returns.
+        // Every continuation in the child retains its own cancellation scope.
+        Runtime.DefaultCancellation = child.Token;
+        SimJob.Enter(job);
+        try
         {
-            // AsyncLocal is restored when this async delegate yields or returns.
-            // Every continuation in the child retains its own cancellation scope.
-            Runtime.DefaultCancellation = child.Token;
-            SimJob.Enter(job);
+            child.Token.ThrowIfCancellationRequested();
+            started.SetResult(await body(child.Token));
+        }
+        catch (OperationCanceledException) when (child.IsCancellationRequested)
+        {
+            started.SetCanceled(child.Token);
+        }
+        catch (Exception e)
+        {
+            // Publish the failure before completing the task: an awaiting group
+            // can resume inline from SetException and must already see it.
             try
             {
-                child.Token.ThrowIfCancellationRequested();
-                started.SetResult(await body(child.Token));
-            }
-            catch (OperationCanceledException)when (child.IsCancellationRequested)
-            {
-                started.SetCanceled(child.Token);
-            }
-            catch (Exception e)
-            {
-                // Publish the failure before completing the task: an awaiting group
-                // can resume inline from SetException and must already see it.
-                try
-                {
-                    onFailure(e);
-                }
-                finally
-                {
-                    started.SetException(e);
-                }
+                onFailure(e);
             }
             finally
             {
+                started.SetException(e);
+            }
+        }
+        finally
+        {
+            try
+            {
                 job.NotifyCompletion();
             }
-        });
-        return job;
+            catch (Exception e)
+            {
+                Runtime.Fatal(e);
+            }
+        }
     }
 
     internal void Cancel()
@@ -313,7 +323,7 @@ public static class Regression
         try
         {
             string? stagesText = Environment.GetEnvironmentVariable("CS_TEST_STAGES");
-            HashSet<int>? stages = stagesText == null ? null : stagesText.Split(',').Select(int.Parse).ToHashSet();
+            HashSet<int>? stages = stagesText == null ? null : stagesText.Split(',').Select(s => int.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToHashSet();
             string stagePolicy = Environment.GetEnvironmentVariable("CS_STAGE_FAILURE_POLICY") ?? "continue";
             if (stagePolicy is not ("continue" or "stop-after-stage"))
                 throw new ArgumentException("CS_STAGE_FAILURE_POLICY must be continue or stop-after-stage");
@@ -323,7 +333,7 @@ public static class Regression
             var exact = exactText == null ? null : (JsonSerializer.Deserialize<string[]>(exactText)
                 ?? throw new ArgumentException("CS_TEST_NAMES must be a JSON string array")).ToHashSet(StringComparer.Ordinal);
             string? filter = Environment.GetEnvironmentVariable("CS_TEST_FILTER");
-            ulong seed = ulong.Parse(Environment.GetEnvironmentVariable("CS_SEED") ?? "1");
+            ulong seed = ulong.Parse(Environment.GetEnvironmentVariable("CS_SEED") ?? "1", System.Globalization.CultureInfo.InvariantCulture);
             var planned = RegressionPlanning.Build(assembly.GetTypes().SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static)),
                 selection, seed, descriptor => (stages == null || stages.Contains(descriptor.Stage)) &&
                 (filter == null || descriptor.Name.Contains(filter, StringComparison.Ordinal)) &&
@@ -367,10 +377,7 @@ public static class Regression
                     }, attr.TimeoutSteps > 0 ? attr.TimeoutSteps : throw new ArgumentException("Zero test timeout"));
                     try
                     {
-                        var arguments = new object[]
-                        {
-                            ctx
-                        }.Concat(plan.Arguments).ToArray();
+                        object[] arguments = [ctx, .. plan.Arguments];
                         body = (Task? )method.Invoke(null, arguments) ?? throw new InvalidOperationException("Tests must return Task");
                         var winner = await Task.WhenAny(body, deadline.Task);
                         if (winner == deadline.Task)

@@ -15,7 +15,7 @@ class Tests(unittest.TestCase):
         self.folder=Path(self.temp.name)
 
     def probe(self,mode,data):
-        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net10.0/RunnerValidation.dll'),mode],input=json.dumps(data),text=True,encoding='utf-8',capture_output=True,check=True,timeout=max(60,data.get('timeout',0)+30))
+        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net11.0/RunnerValidation.dll'),mode],input=json.dumps(data),text=True,encoding='utf-8',capture_output=True,check=True,timeout=max(60,data.get('timeout',0)+30))
         return json.loads(result.stdout)
 
     def process(self,code='pass',**changes):
@@ -106,7 +106,7 @@ class Tests(unittest.TestCase):
         self.assertEqual('input',path.read_text())
 
     def test_native_json_overflow(self):
-        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net10.0/RunnerValidation.dll'),'json'],input='1e999',text=True,capture_output=True,check=True)
+        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net11.0/RunnerValidation.dll'),'json'],input='1e999',text=True,capture_output=True,check=True)
         self.assertFalse(json.loads(result.stdout)['valid'])
 
     def test_strict_utf8_file(self):

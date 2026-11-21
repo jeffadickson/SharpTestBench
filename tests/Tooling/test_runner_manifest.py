@@ -16,7 +16,7 @@ class Tests(unittest.TestCase):
                      'expectedTests':1,'expectedNames':['Entry.Test']}
 
     def valid(self):
-        executable=ROOT/'tests/RunnerValidation/bin/Release/net10.0/RunnerValidation.dll'
+        executable=ROOT/'tests/RunnerValidation/bin/Release/net11.0/RunnerValidation.dll'
         result=subprocess.run(['dotnet',str(executable),'manifest'],input=json.dumps(self.data),capture_output=True,text=True,check=True)
         return json.loads(result.stdout)['valid']
 

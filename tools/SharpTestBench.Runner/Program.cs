@@ -40,8 +40,9 @@ try
     var artifactPaths = RunWorkspace.Artifacts.Append(".sharptestbench-run.lock").Select(name => Path.Combine(work, name)).ToHashSet(
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     var runtimeConfig = Path.ChangeExtension(assembly,".runtimeconfig.json");
+    var runtimeDevConfig = Path.ChangeExtension(assembly,".runtimeconfig.dev.json");
     var dependencyConfig = Path.ChangeExtension(assembly,".deps.json");
-    var ownershipInputs = sources.Concat([manifestPath,assembly,runtimeConfig,dependencyConfig,host,bootstrap,gpi,implementation]);
+    var ownershipInputs = sources.Concat([manifestPath,assembly,runtimeConfig,runtimeDevConfig,dependencyConfig,host,bootstrap,gpi,implementation]);
     RunWorkspace.ValidateOwnership(work,ownershipInputs);
     if (ownershipInputs.Any(artifactPaths.Contains))
         throw new InvalidDataException("An input path collides with a generated runner artifact.");
@@ -70,7 +71,7 @@ try
     foreach (var include in config.IncludeDirectories ?? [])
         if (!Directory.Exists(Resolve(include))) throw new DirectoryNotFoundException("Missing include directory: " + Resolve(include));
     var inputs = InputEvidence.Capture(root, manifestPath, config, fxrFile);
-    EvidenceWriter.Write(Path.Combine(work, "input-manifest.json"), JsonSerializer.SerializeToElement(new InputManifestEvidence(1, runId, inputs), EvidenceJsonContext.Default.InputManifestEvidence));
+    EvidenceWriter.Write(Path.Combine(work, "input-manifest.json"), new InputManifestEvidence(1, runId, inputs));
     var compiled = Path.Combine(work, "top.vvp");
     await ProcessExecution.Run(config.Iverilog ?? "iverilog", CompilePlan.Arguments(root, config, compiled), work, null, "compile", config.TimeoutSeconds, config.MaxLogBytes);
     if (!File.Exists(compiled) || new FileInfo(compiled).Length == 0)
@@ -92,8 +93,10 @@ try
         ["COCOTB_BOOTSTRAP"] = gpi + "," + config.GpiEntryPoint + Path.PathSeparator + host + ",sharptestbench_initialize",
         ["GPI_IMPL"] = implementation + config.GpiImpl[implementationSeparator..],
         ["DOTNET_ROOT"] = sdk,
-        ["CS_SEED"] = config.Seed.ToString(),
+        ["CS_SEED"] = config.Seed.ToString(System.Globalization.CultureInfo.InvariantCulture),
     };
+    if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DOTNET_DbgEnableMiniDump")))
+        env["DOTNET_EnableCrashReport"] = "1";
     foreach (var (key, value) in CompilePlan.Environment(config)) env[key] = value;
     var searchPath = Path.GetDirectoryName(host)! + Path.PathSeparator + Path.GetDirectoryName(gpi);
     var loaderKey = OperatingSystem.IsWindows() ? "PATH" : OperatingSystem.IsMacOS() ? "DYLD_LIBRARY_PATH" : "LD_LIBRARY_PATH";
@@ -120,7 +123,7 @@ try
         TestNames = attestation.Names,
         Status = failed == 0 ? "passed" : "failed"
     };
-    EvidenceWriter.Write(Path.Combine(work, "run-manifest.json"), JsonSerializer.SerializeToElement(evidence, EvidenceJsonContext.Default.RunEvidence));
+    EvidenceWriter.Write(Path.Combine(work, "run-manifest.json"), evidence);
     Console.WriteLine($"SharpTestBench: {doc.RootElement.GetArrayLength()} tests; {failed} failed. {results}");
     return failed == 0 ? 0 : 1;
 }
@@ -150,7 +153,7 @@ catch (Exception ex)
                     .Where(p => File.Exists(Path.Combine(failureArtifactDirectory, p))).ToArray()
             };
             var target = Path.Combine(failureArtifactDirectory, "failure-manifest.json");
-            EvidenceWriter.Write(target, JsonSerializer.SerializeToElement(evidence, EvidenceJsonContext.Default.FailureEvidence));
+            EvidenceWriter.Write(target, evidence);
             Console.Error.WriteLine($"Failure evidence: {target}");
         }
         catch (Exception evidenceError)

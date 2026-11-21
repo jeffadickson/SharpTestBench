@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[2]
 
 class Tests(unittest.TestCase):
     def native(self,rows,names):
-        process=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net10.0/RunnerValidation.dll'),'results'],
+        process=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net11.0/RunnerValidation.dll'),'results'],
             input=json.dumps(dict(rows=rows,names=names,count=len(rows))),text=True,encoding='utf-8',capture_output=True,check=True,timeout=30)
         return json.loads(process.stdout)
 

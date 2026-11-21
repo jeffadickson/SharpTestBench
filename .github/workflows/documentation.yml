@@ -4,14 +4,21 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: documentation-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   documentation:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.402'
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

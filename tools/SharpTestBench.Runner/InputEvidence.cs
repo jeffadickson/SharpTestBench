@@ -23,7 +23,7 @@ internal static class InputEvidence
         inputs.Add(File("assembly", assembly));
         foreach (var dll in Directory.EnumerateFiles(System.IO.Path.GetDirectoryName(assembly)!, "*.dll").Order(StringComparer.Ordinal))
             if (dll != assembly) inputs.Add(File("managed-dependency", dll));
-        foreach (var extension in new[] { ".runtimeconfig.json", ".deps.json" })
+        foreach (var extension in new[] { ".runtimeconfig.json", ".runtimeconfig.dev.json", ".deps.json" })
         {
             var path = System.IO.Path.ChangeExtension(assembly, extension);
             if (System.IO.File.Exists(path)) inputs.Add(File("managed-config", path));

@@ -24,7 +24,7 @@ internal static class WorkerPublishCommand
             var folder = Path.Combine(output, rid, name);
             var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             if (!string.Equals(RunnerManifestCommand.RealPath(folder), folder, comparison)) throw new ArgumentException("Worker RID and executable output directories must not be symbolic links");
-            string[] profile = name == "tools" ? ["-p:PublishAot=false", "-p:PublishReadyToRun=true", "-p:PublishTrimmed=false"] : ["-p:PublishAot=true", "-p:IlcTreatWarningsAsErrors=true"];
+            string[] profile = name == "tools" ? ["-p:PublishAot=false", "-p:PublishReadyToRun=true", "-p:PublishTrimmed=false"] : ["-p:PublishAot=true", "-p:UseOptimizedPublish=true", "-p:IlcTreatWarningsAsErrors=true"];
             plans.Add(new(name, rid, name == "tools" ? "self-contained-readytorun" : "native-aot", folder,
                 ["dotnet", "publish", Path.Combine(root, "tools", project, project + ".csproj"), "-c", "Release", "-r", rid, "--self-contained", "true", "-p:UseAppHost=true", "-p:PublishSingleFile=false", .. profile, "--output", folder, "--disable-build-servers", "-m:1"]));
         }

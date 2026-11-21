@@ -7,12 +7,19 @@ public sealed record CoverageBinSnapshot(string Name, ulong Hits, ulong Goal)
 }
 public sealed record CoveragePointSnapshot(string Name, ulong Samples, ulong Unmatched, CoverageBinSnapshot[] Bins)
 {
-    public double Percent => 100.0 * Bins.Count(b => b.Covered) / Bins.Length;
+    public double Percent => Bins.Length == 0 ? 0.0 : 100.0 * Bins.Count(b => b.Covered) / Bins.Length;
 }
 public sealed record CoverageSnapshot(CoveragePointSnapshot[] Points)
 {
-    public double? Percent => Points.Length == 0 ? null :
-        100.0 * Points.Sum(p => p.Bins.Count(b => b.Covered)) / Points.Sum(p => p.Bins.Length);
+    public double? Percent
+    {
+        get
+        {
+            if (Points.Length == 0) return null;
+            int total = Points.Sum(p => p.Bins.Length);
+            return total == 0 ? 0.0 : 100.0 * Points.Sum(p => p.Bins.Count(b => b.Covered)) / total;
+        }
+    }
 }
 
 /// <summary>Explicit functional coverage, with typed samples and caller-defined bins.

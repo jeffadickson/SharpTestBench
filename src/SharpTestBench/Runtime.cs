@@ -42,7 +42,7 @@ public sealed class SimRuntime
     readonly ConcurrentQueue<Action> ready = new();
     readonly Dictionary<nint, Registration> registrations = new();
     readonly record struct PendingWrite(Action Apply, int? Numeric);
-    readonly Dictionary<nint, PendingWrite> writes = new();
+    readonly OrderedDictionary<nint, PendingWrite> writes = new();
     readonly HashSet<IDisposable> nativeResources = new();
     internal readonly ulong NativeFeatures;
     internal bool BatchTransfers => PerformanceOptions.BatchTransfers && (NativeFeatures & 8) != 0;
@@ -57,10 +57,25 @@ public sealed class SimRuntime
     /// <summary>Stop native timers and release owned VPI handles while the simulator is still alive.</summary>
     void ReleaseNativeResources()
     {
-        foreach (var resource in nativeResources.ToArray()) resource.Dispose();
-        if ((NativeFeatures & 4) != 0) Native.cs_v1_clear_direct();
+        List<Exception>? errors = null;
+        try
+        {
+            foreach (var resource in nativeResources.ToArray())
+            {
+                try { resource.Dispose(); }
+                catch (Exception e) { (errors ??= []).Add(e); }
+            }
+        }
+        finally
+        {
+            if ((NativeFeatures & 4) != 0) Native.cs_v1_clear_direct();
+        }
+        if (errors is { Count: 1 })
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(errors[0]).Throw();
+        if (errors is { Count: > 1 })
+            throw new AggregateException("Failed to release native simulator resources", errors);
     }
-    readonly Dictionary<nint, Func<string>> writePreviews = new();
+    readonly OrderedDictionary<nint, Func<string>> writePreviews = new();
     readonly Dictionary<nint, Func<string>> appliedPreviews = new();
     readonly Native.Callback callback;
     readonly SimContext context;
@@ -93,7 +108,7 @@ public sealed class SimRuntime
     SimulatorCapabilities? capabilities;
     public SimulatorCapabilities Capabilities
     {
-        get { CheckThread(); return capabilities ??= SimulatorCapabilities.Describe(Simulator, Native.cs_abi_features()); }
+        get { CheckThread(); return capabilities ??= SimulatorCapabilities.Describe(Simulator, NativeFeatures); }
     }
     public bool SupportsFourState => Capabilities[SimulatorFeature.FourStateWrites].IsSupported;
     public bool SupportsForceRelease => Capabilities[SimulatorFeature.ForceRelease].IsSupported;
@@ -126,9 +141,11 @@ public sealed class SimRuntime
         context = new(this);
     }
 
+    internal bool IsSimulatorThread => Environment.CurrentManagedThreadId == owner;
+
     public void CheckThread()
     {
-        if (Environment.CurrentManagedThreadId != owner)
+        if (!IsSimulatorThread)
             throw new InvalidOperationException("Simulator access requires the simulator thread");
     }
 
@@ -302,6 +319,8 @@ public sealed class SimRuntime
             Capabilities.Require(SimulatorFeature.ForceRelease);
         if (action != WriteAction.Deposit || Phase == SimPhase.ReadWrite)
         {
+            writes.Remove(handle);
+            writePreviews.Remove(handle);
             apply();
             appliedPreviews.Remove(handle);
             if (Phase == SimPhase.ReadWrite && action is WriteAction.Deposit or WriteAction.Immediate && preview != null)
@@ -320,6 +339,8 @@ public sealed class SimRuntime
     /// <summary>Flush in last-write order, batching only consecutive eligible numeric deposits.</summary>
     unsafe void FlushWrites()
     {
+        if (writes.Count == 0 && writePreviews.Count == 0)
+            return;
         var items = writes.ToArray();
         var previews = writePreviews.ToArray();
         writes.Clear();

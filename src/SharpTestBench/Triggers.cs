@@ -102,7 +102,7 @@ public sealed class TriggerAwaiter : INotifyCompletion
             else if (token.CanBeCanceled)
                 cancellation = token.Register(() =>
                 {
-                    if (Environment.CurrentManagedThreadId == ThreadId)
+                    if (runtime.IsSimulatorThread)
                         Complete(new OperationCanceledException(token));
                     else
                         runtime.Enqueue(() => Complete(new OperationCanceledException(token)));
@@ -114,7 +114,6 @@ public sealed class TriggerAwaiter : INotifyCompletion
         }
     }
 
-    readonly int ThreadId = Environment.CurrentManagedThreadId;
     void Complete(Exception? e)
     {
         runtime.CheckThread();

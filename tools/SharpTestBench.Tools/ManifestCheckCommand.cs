@@ -47,7 +47,7 @@ module counter #(parameter WIDTH=4)(input logic clk, reset, enable, output logic
         else if (enable) count <= count + `COUNTER_INCREMENT;
 endmodule
 """ + "\n");
-        var runner = context.At("tools/SharpTestBench.Runner/bin/Release/net10.0/SharpTestBench.Runner.dll");
+        var runner = context.At("tools/SharpTestBench.Runner/bin/Release/net11.0/SharpTestBench.Runner.dll");
         var manifest = RunnerManifestCommand.Make(context.Root, "counter", 17, RunnerManifestCommand.InstalledAdapter(context), Path.Combine(work, "counter-native"));
         manifest["sources"] = new[] { source }; manifest["includeDirectories"] = new[] { include }; manifest["hdlStandard"]="2005-sv"; manifest["defines"] = new Dictionary<string, string?> { ["STB_INCREMENT"] = "1",["STB_BARE"]=null }; manifest["parameters"] = new Dictionary<string, string> { ["WIDTH"] = "8" }; manifest["testNames"] = new[] { "Entry.ResetAndCount" };
         var path = Path.Combine(work, "counter.json"); StrictJson.Write(path, manifest); Run("compile-options", ["dotnet", runner, "run", path]);

@@ -29,44 +29,42 @@ language syntax without a compatibility decision.
 
 | Task | Owning package | Priority/disposition | Existing requirement trace |
 |---|---|---|---|
-| LIB-01 | WP-03 | High: evaluate CliWrap against current process contracts | STB-END-004, STB-041 |
+| LIB-01 | WP-03 | High: prefer .NET 11 BCL Process/SafeProcessHandle over CliWrap | STB-END-004, STB-041 |
 | LIB-02 | WP-03 | High: prefer BCL TimeProvider; test-only fake-clock pilot | STB-END-001, STB-END-005 |
 | LIB-03 | WP-03 | High: evaluate SharpFuzz for managed coverage-guided input campaigns | STB-END-003, STB-VER-002 |
 | LIB-04 | WP-04; WP-05 consumes its generators | High: expand existing FsCheck rather than custom random loops | STB-033, STB-007, STB-VER-002 |
-| LIB-05 | WP-03 | Medium: pilot JsonSchema.Net for structural evidence validation | STB-END-005, STB-END-008 |
+| LIB-05 | WP-03 | Low/Medium: re-scoped after .NET 11 STJ improvements; pilot JsonSchema.Net only if external schema export is needed | STB-END-005, STB-END-008 |
 | LIB-06 | WP-04 | Medium: evaluate System.CommandLine for growing helper CLI | STB-033, STB-VER-003 |
 | LIB-07 | WP-07 | Medium: evaluate AngleSharp for broader documentation validation | STB-041, STB-VER-001 |
 | LIB-08 | WP-06 | High: evaluate NuGet.Packaging/Versioning for package semantics | STB-041 |
-| LIB-09 | WP-06 | Medium: prefer BCL PEReader for supported PE metadata checks | STB-041 |
+| LIB-09 | WP-06 | Evaluated: retain minimal COFF reader for PeMachine; prefer BCL PEReader for full PE/managed metadata | STB-041 |
 | LIB-10 | WP-07 | Medium: evaluate BenchmarkDotNet for isolated managed microbenchmarks | STB-041 |
 | LIB-11 | WP-07 | Conditional: Arrow .NET/DuckDB only if campaign scale warrants it | STB-041 |
 | LIB-12 | WP-03 and WP-05 | Retain specialized Git/RNG/oracle/simulator semantics; review reuse boundaries | STB-END-007, STB-007, STB-VER-003 |
 
 ## LIB-01
 
-**Process execution: CliWrap pilot, not an immediate replacement.**
+**Process execution: prefer .NET 11 BCL `Process`/`SafeProcessHandle` over CliWrap.**
 Already-written Core.CommandRunner/BoundedCapture, EnduranceProcess and Runner
-ProcessExecution repeat process/stream lifecycle plumbing. [CliWrap](https://github.com/Tyrrrz/CliWrap)
-provides command execution, pipes and cancellation; reducing that plumbing is
-worth a contained prototype in ordinary Tools execution. Keep domain evidence
-records, shell-free argument boundaries and explicit environment removal.
+ProcessExecution repeat process/stream lifecycle plumbing. With .NET 11 GA (Nov 2026),
+the BCL itself now supplies `ProcessStartInfo.InheritedHandles`, `StartDetached`,
+`KillOnParentExit`, `StartSuspended` + `SafeProcessHandle.Resume()`, `Process.Signal(PosixSignal)`,
+`Process.WaitForExitStatusAsync()` (`ProcessExitStatus`), `Process.TryGetProcessById`,
+and `RunAndCaptureTextAsync` / `ReadAllLinesAsync`. This supersedes the earlier CliWrap
+pilot: consolidating onto the .NET 11 BCL preserves zero third-party dependencies for
+both NativeAOT `SharpTestBench.Runner` and the SDK-free PowerShell `Add-Type` bootstrap.
 
-First correctness subtask: Core.CommandRunner synchronously waits on
-BoundedCapture.Run, whose async awaits merit the same caller-context scrutiny as
-the previously fixed EnduranceProcess. Add controlled context probes to these
-other paths before a library migration. This is a source-inspection risk, not a
-new reproduced failure or a claim that WP-01 tested every possible caller context.
-Fix any confirmed issue in the current implementation before comparing libraries.
+First correctness subtask (completed): `BoundedCapture.Run` and `Buffer.Drain` now use
+`ConfigureAwait(false)` across all awaits, closing the sync-over-async caller-context
+deadlock risk, and `Runner/ProcessExecution.cs` now uses .NET 11 `KillOnParentExit` and
+`WaitForExitStatusAsync()` (`ProcessExitStatus`) with bounded cleanup.
 
 Gate: run existing cancellation, context-post, inherited-pipe, partial-output,
-log-cap, dead-child, stdin-backpressure and process-tree tests through both
-implementations on Windows/Linux. Compare error/exit/timing classifications,
+log-cap, dead-child, stdin-backpressure and process-tree tests through the consolidated
+BCL implementation on Windows/Linux. Compare error/exit/signal/timing classifications,
 stream byte counts and retained prefixes. Do not replace bounded streaming with
-unbounded buffered output. A library cancellation API does not establish detached
-session survival. The SDK-free PowerShell bootstrap compiles the BCL-only Process
-source before SDK setup: it must remain usable without a new package dependency.
-Retain current code if the library cannot preserve those boundaries; assess the
-maintenance cost of two implementations before adopting either split.
+unbounded buffered output. Validate detached session survival with `StartDetached`
+on real terminal disconnect in WP-03 / G3.
 
 ## LIB-02
 

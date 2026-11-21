@@ -57,6 +57,7 @@ internal static class Width<W>
     public static readonly int Bits = Validate();
     public static readonly BigInteger Modulus = BigInteger.One << Bits;
     public static readonly BigInteger Mask = Modulus - 1;
+    public static readonly BigInteger SignBit = BigInteger.One << (Bits - 1);
     static int Validate()
     {
         // A user-defined getter must not change between validation and caching.
@@ -101,7 +102,7 @@ public readonly record struct SInt<W>
 
     public SInt(BigInteger value)
     {
-        var sign = BigInteger.One << (Bits - 1);
+        var sign = Width<W>.SignBit;
         if (value < -sign || value >= sign)
             throw new OverflowException($"{value} does not fit SInt<{Bits}>");
         Value = value;

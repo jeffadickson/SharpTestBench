@@ -13,14 +13,14 @@ internal sealed class CommandCaptureLimitException(string message,CapturedDiagno
 internal static class BoundedCapture
 {
     internal const int MaximumBytes=16*1024*1024;
-    sealed class Buffer
+    sealed class Buffer : IDisposable
     {
         readonly MemoryStream bytes=new();readonly object gate=new();
         internal bool Limited {get;private set;}
         internal async Task Drain(Stream source,Action overflow,CancellationToken stop)
         {
             var block=new byte[8192];int count;
-            while((count=await source.ReadAsync(block.AsMemory(),stop))!=0)
+            while((count=await source.ReadAsync(block.AsMemory(),stop).ConfigureAwait(false))!=0)
             {
                 bool notify=false;
                 lock(gate)
@@ -38,6 +38,7 @@ internal static class BoundedCapture
             using var reader=new StreamReader(new MemoryStream(data),Encoding.UTF8,true);
             return reader.ReadToEnd();
         }
+        public void Dispose() { lock(gate) bytes.Dispose(); }
     }
     internal static async Task<CommandResult> Run(ProcessStartInfo start,TimeSpan? timeout,bool check)
     {
@@ -47,12 +48,13 @@ internal static class BoundedCapture
         using var overflow=new CancellationTokenSource();
         using var cancellation=CancellationTokenSource.CreateLinkedTokenSource(deadline.Token,overflow.Token);
         using var process=Process.Start(start)??throw new IOException("Unable to start "+start.FileName);
-        bool capture=start.RedirectStandardOutput;
-        var stdout=new Buffer();var stderr=new Buffer();
+        bool captureOut=start.RedirectStandardOutput;
+        bool captureErr=start.RedirectStandardError;
+        using var stdout=new Buffer();using var stderr=new Buffer();
         using var stopDrains=new CancellationTokenSource();
         Action signalOverflow=()=> { try { overflow.Cancel(); }catch(ObjectDisposedException) { } };
-        var outTask=capture?stdout.Drain(process.StandardOutput.BaseStream,signalOverflow,stopDrains.Token):Task.CompletedTask;
-        var errTask=capture?stderr.Drain(process.StandardError.BaseStream,signalOverflow,stopDrains.Token):Task.CompletedTask;
+        var outTask=captureOut?stdout.Drain(process.StandardOutput.BaseStream,signalOverflow,stopDrains.Token):Task.CompletedTask;
+        var errTask=captureErr?stderr.Drain(process.StandardError.BaseStream,signalOverflow,stopDrains.Token):Task.CompletedTask;
         var drains=Task.WhenAll(outTask,errTask);
         var completion=Task.WhenAll(process.WaitForExitAsync(),drains);
         bool settled=false;
@@ -60,33 +62,34 @@ internal static class BoundedCapture
         async Task Stop()
         {
             try { if(!process.HasExited)process.Kill(entireProcessTree:true); }catch(Exception error) when(error is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
-            try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); }catch(TimeoutException) { }
-            try { await drains.WaitAsync(TimeSpan.FromSeconds(1)); }catch(Exception) { }
-            if(!drains.IsCompleted && capture)
+            try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }catch(TimeoutException) { }
+            try { await drains.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false); }catch(Exception) { }
+            if(!drains.IsCompleted && (captureOut || captureErr))
             {
                 // Cancel pending pipe reads before closing handles. A descendant may
                 // retain writers indefinitely after the parent has already exited.
                 stopDrains.Cancel();
             }
-            try { await drains.WaitAsync(TimeSpan.FromSeconds(2)); }catch(Exception) { }
+            try { await drains.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); }catch(Exception) { }
             settled=drains.IsCompleted;
-            if(capture){try { process.StandardOutput.Close();process.StandardError.Close(); }catch(IOException) { }}
+            if(captureOut){try { process.StandardOutput.Close(); }catch(IOException) { }}
+            if(captureErr){try { process.StandardError.Close(); }catch(IOException) { }}
             // A descendant can retain pipes after its parent exits. Close local readers
             // and bound caller cleanup; this does not promise to kill orphan descendants.
             _=completion.ContinueWith(task=>{_=task.Exception;},TaskContinuationOptions.OnlyOnFaulted);
         }
         try
         {
-            await completion.WaitAsync(cancellation.Token);settled=true;
+            await completion.WaitAsync(cancellation.Token).ConfigureAwait(false);settled=true;
         }
         catch(OperationCanceledException) when(cancellation.IsCancellationRequested)
         {
-            await Stop();
-            if(overflow.IsCancellationRequested)throw new CommandCaptureLimitException("Command output exceeds16MiB per-stream limit: "+Path.GetFileName(start.FileName),Snapshot());
+            await Stop().ConfigureAwait(false);
+            if(overflow.IsCancellationRequested)throw new CommandCaptureLimitException("Command output exceeds 16 MiB per-stream limit: "+Path.GetFileName(start.FileName),Snapshot());
             throw new CommandDeadlineException("Command timed out: "+Path.GetFileName(start.FileName),Snapshot());
         }
-        catch { await Stop();throw; }
-        if(stdout.Limited || stderr.Limited)throw new CommandCaptureLimitException("Command output exceeds16MiB per-stream limit: "+Path.GetFileName(start.FileName),Snapshot());
+        catch { await Stop().ConfigureAwait(false);throw; }
+        if(stdout.Limited || stderr.Limited)throw new CommandCaptureLimitException("Command output exceeds 16 MiB per-stream limit: "+Path.GetFileName(start.FileName),Snapshot());
         var result=new CommandResult(process.ExitCode,stdout.Text(),stderr.Text());
         if(check && result.ExitCode!=0)throw new IOException($"Command failed ({result.ExitCode}): {Path.GetFileName(start.FileName)}\n{SharpTestBench.Internal.DiagnosticText.Limit(result.Error,4096)}");
         return result;

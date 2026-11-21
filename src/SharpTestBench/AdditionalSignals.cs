@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace SharpTestBench;
 /// <summary>Native HDL integer / enumeration access, not a fabricated packed width.</summary>
 public sealed class IntegerSignal : HdlObject
@@ -22,15 +24,23 @@ public sealed class IntegerSignal : HdlObject
 public sealed class EnumSignal<T>
     where T : struct, Enum
 {
+    static readonly FrozenDictionary<long, T> ByOrdinal = BuildLookup();
+    static FrozenDictionary<long, T> BuildLookup()
+    {
+        var map = new Dictionary<long, T>();
+        foreach (T value in System.Enum.GetValues<T>())
+            map.TryAdd(Convert.ToInt64(value), value);
+        return map.ToFrozenDictionary();
+    }
+
     public IntegerSignal Raw { get; }
 
     internal EnumSignal(HdlObject obj) => Raw = obj.Integer();
     public T Read()
     {
         long ordinal = Raw.Read();
-        foreach (T value in System.Enum.GetValues<T>())
-            if (Convert.ToInt64(value) == ordinal)
-                return value;
+        if (ByOrdinal.TryGetValue(ordinal, out T value))
+            return value;
         throw new InvalidOperationException($"HDL ordinal {ordinal} is not defined in {typeof(T).Name}");
     }
 

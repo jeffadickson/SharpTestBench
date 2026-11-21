@@ -145,7 +145,7 @@ internal static class SelectionCiCommand
     {
         var options=new Options(arguments);options.Only("--through","--runner");
         if(!int.TryParse(options.Get("--through",CompletedRecipes.ToString(CultureInfo.InvariantCulture)),NumberStyles.None,CultureInfo.InvariantCulture,out int through)||through<1||through>CompletedRecipes)throw new ArgumentException("Invalid selection recipe milestone");
-        string? supplied=options.Get("--runner");string runner=supplied is null?context.At("tools/SharpTestBench.Runner/bin/Release/net10.0/SharpTestBench.Runner.dll"):Path.GetFullPath(supplied,context.Root);
+        string? supplied=options.Get("--runner");string runner=supplied is null?context.At("tools/SharpTestBench.Runner/bin/Release/net11.0/SharpTestBench.Runner.dll"):Path.GetFullPath(supplied,context.Root);
         // Retire default deployment completion even when its runner is missing.
         string? completion=supplied is null?context.At($"build/selection200-selection-{through}-managed.json"):null;
         if(completion is not null)File.Delete(completion);

@@ -17,7 +17,7 @@ class Tests(unittest.TestCase):
         self.folder=Path(self.temp.name)
 
     def probe(self, mode, data, environment=None):
-        executable=ROOT/'tests/RunnerValidation/bin/Release/net10.0/RunnerValidation.dll'
+        executable=ROOT/'tests/RunnerValidation/bin/Release/net11.0/RunnerValidation.dll'
         result=subprocess.run(['dotnet',str(executable),mode],input=json.dumps(data),capture_output=True,text=True,check=True,env=environment,timeout=max(60,data.get('timeout',0)+30))
         return json.loads(result.stdout)
 

@@ -71,6 +71,8 @@ public partial class HdlObject
         if (Kind is not (ObjectKind.Packed or ObjectKind.LogicArray))
             return new(null, "Only packed/vector handles expose a bit-range layout; structures require native member handles or an explicit layout.");
         int width = Native.gpi_get_num_elems(Handle);
+        if (width <= 0)
+            return new(null, "The backend reported an invalid signal width.");
         if (Runtime.Capabilities[SimulatorFeature.NativePackedRanges].Status == CapabilityStatus.Conditional)
         {
             int[] pairs = new int[128];

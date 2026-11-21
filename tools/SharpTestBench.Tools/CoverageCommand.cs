@@ -55,7 +55,7 @@ internal static class CoverageCommand
         {
             string assembly = $"tests/{project}/bin/Release/net10.0/{project}.dll";
             string path = output + "/" + label;
-            context.Run(["dotnet", "tool", "run", "coverlet", assembly, "--target", "dotnet", "--targetargs", assembly + " -xml " + output + "/" + label + "-tests.xml", "--format", "cobertura", "--output", path, "--include", "[" + assemblyName + "]*"]);
+            context.Run(["dotnet", "tool", "run", "coverlet", assembly, "--target", "dotnet", "--targetargs", EnduranceVerification.Quote(assembly) + " -xml " + EnduranceVerification.Quote(output + "/" + label + "-tests.xml"), "--format", "cobertura", "--output", path, "--include", "[" + assemblyName + "]*"]);
             summaries.Add(label, Validate(context.At(path + ".cobertura.xml"), assemblyName));
         }
         // Instrument a private copy: the coverage controller itself is already loaded.
@@ -67,13 +67,13 @@ internal static class CoverageCommand
         summaries.Add("contracts", Validate(context.At(output + "/contracts.cobertura.xml"), "SharpTestBench.Tools"));
         // The contract harness references the production Runner assembly. Instrument
         // its local dependency copy; the standalone CLI and native workers stay intact.
-        var runnerHarness = "tests/RunnerValidation/bin/Release/net10.0/RunnerValidation.dll";
+        var runnerHarness = "tests/RunnerValidation/bin/Release/net11.0/RunnerValidation.dll";
         context.Run(["dotnet", "tool", "run", "coverlet", runnerHarness, "--target", Environment.GetEnvironmentVariable("CS_PYTHON") ?? "python", "--targetargs", "-m unittest discover -s tests/Tooling -p test_*runner*.py -q", "--format", "cobertura", "--output", output + "/runner", "--include", "[SharpTestBench.Runner]*"]);
         summaries.Add("runner", Validate(context.At(output + "/runner.cobertura.xml"), "SharpTestBench.Runner"));
         // Execute the real entry point with its production runtime configuration.
         // Keep CLI instrumentation separate from both the RPC harness and workers.
         var cliHarness = context.At(output + "/runner-cli-harness"); Directory.CreateDirectory(cliHarness);
-        var cliSource = context.At("tools/SharpTestBench.Runner/bin/Release/net10.0");
+        var cliSource = context.At("tools/SharpTestBench.Runner/bin/Release/net11.0");
         foreach (var name in new[] { "SharpTestBench.Runner.dll", "SharpTestBench.Runner.pdb", "SharpTestBench.Runner.deps.json", "SharpTestBench.Runner.runtimeconfig.json" }) File.Copy(Path.Combine(cliSource, name), Path.Combine(cliHarness, name), true);
         var cliAssembly = output + "/runner-cli-harness/SharpTestBench.Runner.dll";
         context.Run(["dotnet", "tool", "run", "coverlet", cliAssembly, "--target", Environment.GetEnvironmentVariable("CS_PYTHON") ?? "python", "--targetargs", "-m unittest discover -s tests/Tooling -p test_runner_cli*.py -q", "--format", "cobertura", "--output", output + "/runner-cli", "--include-test-assembly", "--include", "[SharpTestBench.Runner]*"], environment: new Dictionary<string, string?> { ["STB_RUNNER_CLI_DLL"] = context.At(cliAssembly) });

@@ -23,7 +23,7 @@ internal static class ParityCiCommand
         var pairedInputs=PairedInputs.Capture(work,config);
         int leftCode = Execute(context, work, "legacy", command, leftEnvironment);
         PairedInputs.Verify(pairedInputs,work,config);
-        int rightCode = Execute(context, work, "native", ["dotnet", context.At("tools/SharpTestBench.Runner/bin/Release/net10.0/SharpTestBench.Runner.dll"), "run", Path.Combine(work, "manifest.json")], rightEnvironment);
+        int rightCode = Execute(context, work, "native", ["dotnet", context.At("tools/SharpTestBench.Runner/bin/Release/net11.0/SharpTestBench.Runner.dll"), "run", Path.Combine(work, "manifest.json")], rightEnvironment);
         PairedInputs.Verify(pairedInputs,work,config);
         using var left = StrictJson.Read(Path.Combine(work, "legacy/legacy-results.json")); using var right = StrictJson.Read(Path.Combine(work, "native/icarus-results.json"));
         var expected = JsonSerializer.SerializeToElement(manifest["expectedNames"]);

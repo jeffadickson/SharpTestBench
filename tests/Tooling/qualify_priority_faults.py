@@ -41,7 +41,7 @@ def main():
         golden = json.loads((ROOT / 'tests/SharpTestBench.Tools.Tests/priority-seed-vectors.json').read_text())
         requests = golden['83']
         tools = ROOT / 'tools/SharpTestBench.Tools/bin/Release/net10.0/SharpTestBench.Tools.dll'
-        runner = ROOT / 'tools/SharpTestBench.Runner/bin/Release/net10.0/SharpTestBench.Runner.dll'
+        runner = ROOT / 'tools/SharpTestBench.Runner/bin/Release/net11.0/SharpTestBench.Runner.dll'
         base = json.loads((ROOT / 'build/priority-83/manifest.json').read_text(encoding='utf-8'))
         paths = [Path(x) for x in base['sources']] + [Path(base[k]) for k in ('assembly', 'nativeHost', 'gpiLibrary', 'icarusBootstrap')] + [tools, runner, ROOT / 'tests/SharpTestBench.Tools.Tests/priority-seed-vectors.json']
         def hashes():

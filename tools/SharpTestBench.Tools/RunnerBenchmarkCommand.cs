@@ -63,7 +63,7 @@ internal static class RunnerBenchmarkCommand
         if (!int.TryParse(options.Get("--repeats", "5"), out int repeats) || repeats is < 3 or > 30 ||
             !int.TryParse(options.Get("--warmups", "1"), out int warmups) || warmups is < 1 or > 5 ||
             !ulong.TryParse(options.Get("--seed", "17"), out ulong seed)) throw new ArgumentException("Invalid benchmark repeat, warmup or seed");
-        string[] standalone = ["dotnet", context.At("tools/SharpTestBench.Runner/bin/Release/net10.0/SharpTestBench.Runner.dll")];
+        string[] standalone = ["dotnet", context.At("tools/SharpTestBench.Runner/bin/Release/net11.0/SharpTestBench.Runner.dll")];
         WorkerPublish? worker = null;
         if (options.Get("--runner-directory") is string directory)
         {
@@ -97,6 +97,8 @@ internal static class RunnerBenchmarkCommand
             foreach (var assembly in new[] { (string)template["assembly"], typeof(ToolContext).Assembly.Location }.Concat(worker is null ? standalone.Skip(1) : []))
             {
                 foreach (var suffix in new[] { ".runtimeconfig.json", ".deps.json" }) protectedPaths.Add(Path.ChangeExtension(assembly, suffix));
+                var devConfig = Path.ChangeExtension(assembly, ".runtimeconfig.dev.json");
+                if (File.Exists(devConfig)) protectedPaths.Add(devConfig);
                 protectedPaths.AddRange(Directory.EnumerateFiles(Path.GetDirectoryName(assembly)!, "*.dll"));
             }
             protectedPaths.Add(NativeBuildCommand.HostFxr(NativeBuildCommand.SdkRoot()));
@@ -154,7 +156,7 @@ internal static class RunnerBenchmarkCommand
                 var measured = samples.Where(sample => !sample.Warmup && sample.Runner == runner).ToArray();
                 return new { helpRoundTrip = Distribution(measured.Select(row => row.HelpRoundTripMilliseconds)), total = Distribution(measured.Select(row => row.TotalMilliseconds)), compile = Distribution(measured.Select(row => row.CompileMilliseconds)), simulation = Distribution(measured.Select(row => row.SimulationMilliseconds)), other = Distribution(measured.Select(row => row.OtherMilliseconds)) };
             });
-            var runtimeSettings = new[] { "DOTNET_TieredCompilation", "DOTNET_ReadyToRun", "DOTNET_TC_QuickJit", "COMPlus_TieredCompilation", "COMPlus_ReadyToRun", "CS_IVL_ROOT" }.ToDictionary(key => key, Environment.GetEnvironmentVariable);
+            var runtimeSettings = new[] { "DOTNET_TieredCompilation", "DOTNET_ReadyToRun", "DOTNET_TC_QuickJit", "DOTNET_CLI_USE_MSBUILD_SERVER", "DOTNET_EnableCrashReport", "COMPlus_TieredCompilation", "COMPlus_ReadyToRun", "CS_IVL_ROOT" }.ToDictionary(key => key, Environment.GetEnvironmentVariable);
             var report = new { schemaVersion = 1, fixture, seed, repeats, warmups, units = "milliseconds", scope = "Icarus process wall time; prebuilt managed fixture/native host; help round trip is a separate startup proxy", standaloneDeployment = worker is null ? "managed" : "native-aot-artifact", legacyCommand = ToolContext.Self, standaloneCommand = standalone, platform = RuntimeInformation.OSDescription, architecture = RuntimeInformation.ProcessArchitecture.ToString(), controllerRuntime = RuntimeInformation.FrameworkDescription, runtimeSettings, childOverrides = environment, toolVersions, inputs = before, samples, summary };
             RunnerBenchmarkReport.Validate(JsonSerializer.SerializeToElement(report));
             StrictJson.Write(Path.Combine(work, "summary.json"), report); Console.WriteLine(JsonSerializer.Serialize(report));

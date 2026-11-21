@@ -10,7 +10,7 @@ namespace SharpTestBench.Tools;
 internal static class EnduranceCampaign
 {
     internal static readonly string[] BuildArguments = ["-c", "Release", "-p:RestoreLockedMode=true", "-p:NoWarn=CS1591", "--disable-build-servers", "-m:1", "--nologo", "-v:quiet"];
-    internal const string BuildTarget = "tools/Endurance/Endurance.slnx";
+    internal const string BuildTarget = "tools/Endurance/Endurance.slnf";
     internal static string Platform => OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsLinux() ? "linux" : throw new PlatformNotSupportedException("Endurance supports Windows and Linux");
     internal static string Architecture => RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
     internal static string SourceDigest(IReadOnlyDictionary<string, string> source) => EnduranceStorage.Hash(EnduranceStorage.Serialize(source));
@@ -92,7 +92,8 @@ internal static class EnduranceCampaign
         }
         report.SetupSeconds = setupClock.Elapsed.TotalSeconds;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        bool artifactLimit = false;
+        int artifactLimit = 0;
+        bool IsArtifactLimited() => Volatile.Read(ref artifactLimit) != 0;
         // Stop requests work for detached launches too. Resource scanning is at
         // most once per second; this is a retention stop, not a disk-quota claim.
         long scanTicks = 0; int scanning = 0;
@@ -109,11 +110,11 @@ internal static class EnduranceCampaign
                     long bytes = Directory.EnumerateFiles(work, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
                         .Where(path => !hashes.ContainsKey(Path.GetRelativePath(snapshot, path).Replace('\\', '/')))
                         .Sum(path => { try { return new FileInfo(path).Length; } catch (IOException) { return 0; } });
-                    if (bytes > options.MaximumArtifactBytes) { artifactLimit = true; stop.Cancel(); }
+                    if (bytes > options.MaximumArtifactBytes) { Volatile.Write(ref artifactLimit, 1); stop.Cancel(); }
                 }
                 finally { Interlocked.Exchange(ref scanning, 0); }
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { artifactLimit = true; stop.Cancel(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Volatile.Write(ref artifactLimit, 1); stop.Cancel(); }
             catch (ObjectDisposedException) { }
         }, null, 100, 100);
         using var consoleCancellation = new EnduranceCancellation(stop);
@@ -134,7 +135,7 @@ internal static class EnduranceCampaign
                 }
             }
         }
-        catch (OperationCanceledException) { Finish(artifactLimit || !stop.IsCancellationRequested ? "partial" : "interrupted", artifactLimit ? "artifact-limit" : !stop.IsCancellationRequested ? "budget-between-children" : "stop-request"); }
+        catch (OperationCanceledException) { Finish(IsArtifactLimited() || !stop.IsCancellationRequested ? "partial" : "interrupted", IsArtifactLimited() ? "artifact-limit" : !stop.IsCancellationRequested ? "budget-between-children" : "stop-request"); }
         catch (Exception error) when (error is IOException or JsonException or InvalidDataException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             EnduranceStorage.Write(Path.Combine(work, "failure.txt"), Encoding.UTF8.GetBytes(error.ToString()[..Math.Min(error.ToString().Length, 8192)]));
@@ -180,7 +181,7 @@ internal static class EnduranceCampaign
             }
             if(report.Coverage.Status=="available")report.Tools["coverlet"]="10.1.0";
             report.CoverageSeconds = coverageClock.Elapsed.TotalSeconds;
-            if (stop.IsCancellationRequested) Finish(artifactLimit ? "partial" : "interrupted", artifactLimit ? "artifact-limit" : "stop-request");
+            if (stop.IsCancellationRequested) Finish(IsArtifactLimited() ? "partial" : "interrupted", IsArtifactLimited() ? "artifact-limit" : "stop-request");
             else if (report.Coverage.Status == "failed" && report.Status != "interrupted") Finish("failed", "coverage-failed");
         }
         else if (options.Coverage) report.Coverage = new("unavailable", EnduranceRules.CoverageScope);
@@ -198,7 +199,7 @@ internal static class EnduranceCampaign
         void Finish(string status, string reason) { report.Status = status; report.Reason = reason; report.FinishedUtc = DateTimeOffset.UtcNow; }
         void EndChild(EnduranceProcessResult result, string fallback)
         {
-            if (stop.IsCancellationRequested) Finish(artifactLimit ? "partial" : "interrupted", artifactLimit ? "artifact-limit" : "stop-request");
+            if (stop.IsCancellationRequested) Finish(IsArtifactLimited() ? "partial" : "interrupted", IsArtifactLimited() ? "artifact-limit" : "stop-request");
             else if (Remaining() <= TimeSpan.Zero) Finish("partial", "budget-during-child");
             else Finish(result.TimedOut ? "partial" : "failed", result.TimedOut ? "child-timeout" : fallback);
         }
@@ -254,7 +255,7 @@ internal static class EnduranceCampaign
                 report.Tools["fscheck"]="3.6.0";
                 report.NextSeed = EnduranceRules.Next(report.NextSeed); Checkpoint();
             }
-            if (stop.IsCancellationRequested) Finish(artifactLimit ? "partial" : "interrupted", artifactLimit ? "artifact-limit" : "stop-request");
+            if (stop.IsCancellationRequested) Finish(IsArtifactLimited() ? "partial" : "interrupted", IsArtifactLimited() ? "artifact-limit" : "stop-request");
             else Finish(report.CompletedBatches > 0 ? "completed-budget" : "partial", "budget-exhausted");
         }
     }

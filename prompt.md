@@ -2,6 +2,80 @@
 
 Read this file at the start of every new chat, Codex session, or VS Code agent session. Before EVERY commit, update this file with the actual current work, validation, remaining tasks and delivery state. Commit the updated prompt with the work. Do not merely change a timestamp or copy old results as fresh validation.
 
+## Repository audit, correctness fixes, and .NET 11.0.100 GA adoption (2026-11-20)
+
+Base commit on `main` before this commit: `a592603`. This commit delivers the
+user-approved fixes and .NET 11 / C# 15 adoption on `main` as a **local commit
+only** (no push requested; GitHub workflows stay disabled and PR #62 untouched).
+
+Production & tooling changes:
+- **SDK & build hygiene**: Updated `global.json` and `tools/Endurance/dependencies.json`
+  to `.NET 11.0.100` GA (verified SHA-512 checksums). Centralized `ImplicitUsings`,
+  `Nullable`, `TreatWarningsAsErrors`, and `AnalysisLevel=10.0` in root
+  `Directory.Build.props`, scoped `GenerateDocumentationFile` + `CS1591` tracking
+  to `src/Directory.Build.props` (cutting clean build warnings from 2,161 to 890
+  with 0 warnings across all 32 non-`src` projects), added `.editorconfig`
+  (preserving `docs/evidence/**`), added the 5 previously excluded example
+  projects to `SharpTestBench.slnx` (all 34 `.csproj` files included), deleted
+  orphaned `examples/PriorityEncoder/packages.lock.json`, replaced
+  `tools/Endurance/Endurance.slnx` with `tools/Endurance/Endurance.slnf`, and
+  updated `.github/workflows/*.yml` (installing `10.0.x` runtime alongside
+  `global.json` SDK 11.0.100, concurrency groups, timeouts, `--no-build`).
+- **Core runtime & generator (`src/`)**: Multi-targeted `src/SharpTestBench` as
+  `net10.0;net11.0` with `LangVersion=15` (keeping `SharpTestBench.Generators` on
+  `netstandard2.0`). Fixed `Runtime` write-ordering (`OrderedDictionary<nint, ...>`),
+  stale write clearing on immediate writes, empty `FlushWrites()` short-circuit,
+  `ReleaseNativeResources()` `try/finally` around `cs_v1_clear_direct()`,
+  `TriggerAwaiter` thread check via `runtime.IsSimulatorThread`, and
+  `TestContext.StartJob<T>` `async void` escape. Removed `unsafe` from public
+  `SignalReadBatch.Read(Span<uint>)`, fixed O(N^2) `HdlObject.Children()` with
+  `HashSet`, cached `Width<W>.SignBit` and `EnumSignal<T>` `FrozenDictionary`,
+  guarded `SimulationLog` UTF-16 surrogate pairs, empty `Coverage` `NaN`, and
+  `Discovery` `width <= 0`, sliced `VectorText` spans for BCE, added .NET 11
+  `Utf16.IsValid` fast path in `JunitReport`, and hardened `Bindings` /
+  `BindingGenerator` (C# 15 `[with(StringComparer.Ordinal), ...]`, `this.@`
+  qualification, `Width{w}` collision guard, contextual keyword rejection,
+  `CS1591` pragma, `ArgumentNullException.ThrowIfNull(root)`).
+- **Native C++20 (`native/abi.cpp`)**: Fixed `cs_bind_gpi()` stale-handle retry,
+  added macOS `libgpi.dylib` fallback, and reported actual `gpi_path` on failure.
+- **Runner (`net11.0` NativeAOT) & Tools (`net10.0`)**: Upgraded
+  `tools/SharpTestBench.Runner` and `tests/RunnerValidation` to `net11.0` (updating
+  all `net11.0` paths in Tools and `tests/Tooling/`). Adopted .NET 11
+  `ProcessStartInfo.KillOnParentExit` (Windows), `Process.WaitForExitStatusAsync()`,
+  `JsonSerializerOptions.GetTypeInfo<T>()`, `Utf8.IndexOfInvalidSubsequence`, and
+  `-p:UseOptimizedPublish=true` for NativeAOT runner publishing. Hardened against
+  .NET 11 breaking changes: fingerprinted/protected sibling
+  `.runtimeconfig.dev.json`, enabled `DOTNET_EnableCrashReport=1` on Linux/macOS
+  when minidumps are unset, neutralized `FORCE_COLOR` (`NO_COLOR=1`), and disabled
+  MSBuild server in Endurance child runs. Fixed `BoundedCapture` `.ConfigureAwait(false)`
+  awaits / `RedirectStandardError` check / `MemoryStream` disposal, `EnduranceCampaign`
+  `Volatile` reads/writes for `artifactLimit`, `EnduranceExecution`
+  `ObjectDisposedException` guard, `EnduranceCommand.Recover` exception handling,
+  `CoverageCommand` `--targetargs` quoting, `Core.StrictJson.Write` durability,
+  `Program` `--help` listing, and `Setup-Endurance.ps1` temp archive cleanup.
+- **Docs & tests**: Updated `docs/LIBRARY_OPPORTUNITIES.md` (`LIB-01`, `LIB-05`,
+  `LIB-09`, retaining minimal COFF reader in `NativeChecks.PeMachine` because
+  `PEReader` rejects minimal 128-byte stubs). Added regression tests in
+  `tests/SharpTestBench.Tests/AuditRegressionTests.cs` (4),
+  `tests/SharpTestBench.Generators.Tests/AuditGeneratorTests.cs` (7), and
+  `tests/SharpTestBench.Tools.Tests/DotNet11AuditRegressionTests.cs` (3).
+
+Validation executed in this Linux container VM (SDK 11.0.100 + runtime 10.0.15):
+- `dotnet build tools/Endurance/Endurance.slnf -c Release -p:RestoreLockedMode=true --disable-build-servers -m:1`: PASS (0 errors, 0 warnings).
+- `dotnet build SharpTestBench.slnx -c Release -p:RestoreLockedMode=true --disable-build-servers -m:2`: PASS (all 34 projects built; `SharpTestBench` built for `net10.0` + `net11.0`).
+- `dotnet publish tools/SharpTestBench.Runner/SharpTestBench.Runner.csproj -c Release -r linux-x64 --self-contained true -p:UseAppHost=true -p:PublishSingleFile=false -p:PublishAot=true -p:UseOptimizedPublish=true -p:IlcTreatWarningsAsErrors=true`: PASS (`--help` executed cleanly).
+- `SharpTestBench.Tests`: **673/673 passed**; `SharpTestBench.Generators.Tests`: **24/24 passed**; `DotNet11AuditRegressionTests`: **3/3 passed**.
+- `SharpTestBench.Tools.Tests` full run: **1,379/1,386 passed** (7 VM-only failures: 5 require `pwsh`, 2 hit container PID-1 `<defunct>` zombie-reaping in `finally` after passing all bounded-cleanup assertions).
+- Python `tests/Tooling/` (43 non-cocotb suites + `test_windows_arm64.py`): **904/904 passed** (`test_windows_arm64.py`: 2/2 passed).
+- Managed XMLDoc gate (`SharpTestBench.Tools.dll documentation --managed-only`): PASS (`445 existing undocumented public members; 2 backlog entries resolved`).
+- Native C++20 build & C11 ABI check (`native-build` + `native-build-check`): PASS (`52 unmangled exports; C11 consumer links and runs against optimized C++20 host`).
+
+Not executed in this VM (remaining verification on full Windows/Linux hosts):
+- HDL simulator end-to-end suites (Icarus/Verilator/NVC/GHDL not installed).
+- `tests/Tooling/test_legacy_cli_safety.py` (`cocotb` not installed) and PowerShell/Pester checks (`pwsh` not installed).
+- Windows (`KillOnParentExit`, ARM64/x64 ReadyToRun, full `SharpTestBench.Tools.Tests`) and macOS (`libgpi.dylib`) host verification.
+- Fresh four-assembly coverage, Stryker.NET, FsCheck, StrictDoc export, and runner benchmark comparisons; WP-03..WP-07 remain open.
+
 ## Library assessment follow-up (2026-10-26/27)
 
 The user's follow-up requested library opportunities for both remaining work and

@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Runtime.InteropServices;
+
 namespace SharpTestBench;
 public enum ObjectKind
 {
@@ -136,6 +139,7 @@ public partial class HdlObject
     {
         Runtime.CheckThread();
         var result = new List<HdlObject>();
+        var seen = new HashSet<HdlObject>();
         var iterator = Native.gpi_iterate(Handle, 1);
         if (iterator == 0)
             return result;
@@ -148,7 +152,7 @@ public partial class HdlObject
             string name = child.Name;
             if (!named.TryGetValue(name, out var cached))
                 named.Add(name, cached = child);
-            if (!result.Contains(cached))
+            if (seen.Add(cached))
                 result.Add(cached);
         }
 
@@ -238,6 +242,9 @@ public class Signal : HdlObject
     }
 
     public LogicArray ReadLogic() => Kind == ObjectKind.Logic ? new(ReadBits()) : new(ReadBits(), Range);
+    static readonly SearchValues<char> FourStateChars = SearchValues.Create("01XZ");
+    static readonly SearchValues<char> UnknownChars = SearchValues.Create("XZ");
+
     public void WriteBits(string value, WriteAction action = WriteAction.Deposit)
     {
         Runtime.CheckWrite();
@@ -245,9 +252,10 @@ public class Signal : HdlObject
         if (value.Length != Width)
             throw new ArgumentException($"Expected {Width} bits, got {value.Length}");
         string normalized = new LogicArray(value).ToString();
-        if (normalized.Any(c => c is not ('0' or '1' or 'X' or 'Z')))
+        var span = normalized.AsSpan();
+        if (span.ContainsAnyExcept(FourStateChars))
             Runtime.Capabilities.Require(SimulatorFeature.NineStateWrites);
-        else if (normalized.Any(c => c is 'X' or 'Z'))
+        else if (span.ContainsAny(UnknownChars))
             Runtime.Capabilities.Require(SimulatorFeature.FourStateWrites);
         Runtime.Write(Handle, () => Native.gpi_set_signal_value_binstr(Handle, normalized, (int)action), action, () => normalized);
     }
@@ -389,22 +397,27 @@ public sealed class StringSignal : HdlObject
         nint pointer = Native.gpi_get_signal_value_str(Handle);
         if (pointer == 0)
             throw new InvalidOperationException("Null native string");
-        int length = 0;
-        if (Kind == ObjectKind.FixedString)
-            length = Native.gpi_get_num_elems(Handle);
-        else
-            while (System.Runtime.InteropServices.Marshal.ReadByte(pointer, length) != 0)
-                length++;
-        var bytes = new byte[length];
-        System.Runtime.InteropServices.Marshal.Copy(pointer, bytes, 0, length);
-        return System.Text.Encoding.Latin1.GetString(bytes);
+        unsafe
+        {
+            ReadOnlySpan<byte> bytes;
+            if (Kind == ObjectKind.FixedString)
+            {
+                int length = Native.gpi_get_num_elems(Handle);
+                if (length < 0)
+                    throw new InvalidOperationException($"Invalid fixed HDL string length: {length}");
+                bytes = new((byte*)pointer, length);
+            }
+            else
+                bytes = MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)pointer);
+            return System.Text.Encoding.Latin1.GetString(bytes);
+        }
     }
 
     public void Write(string value, WriteAction action = WriteAction.Deposit)
     {
         ArgumentNullException.ThrowIfNull(value);
         Runtime.CheckWrite();
-        if (value.Any(c => c > 255))
+        if (value.AsSpan().ContainsAnyInRange('\u0100', '\uFFFF'))
             throw new ArgumentException("HDL strings contain 8-bit characters; value is not Latin-1");
         if (Kind == ObjectKind.FixedString && value.Length != Native.gpi_get_num_elems(Handle))
             throw new ArgumentException("Fixed HDL string length mismatch");

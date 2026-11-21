@@ -16,6 +16,9 @@ internal static class VectorText
         try
         {
             bytes.Clear();
+            Span<byte> vPlane = bytes[..n];
+            Span<byte> xPlane = bytes.Slice(n, n);
+            Span<byte> zPlane = bytes.Slice(2 * n, n);
             for (int pos = 0; pos < text.Length; pos++)
             {
                 int bit = text.Length - 1 - pos, offset = bit >> 3;
@@ -23,14 +26,13 @@ internal static class VectorText
                 switch (text[pos])
                 {
                     case '0': break;
-                    case '1': bytes[offset] |= mask; break;
-                    case 'x': case 'X': bytes[n + offset] |= mask; break;
-                    case 'z': case 'Z': bytes[n + offset] |= mask; bytes[2 * n + offset] |= mask; break;
+                    case '1': vPlane[offset] |= mask; break;
+                    case 'x': case 'X': xPlane[offset] |= mask; break;
+                    case 'z': case 'Z': xPlane[offset] |= mask; zPlane[offset] |= mask; break;
                     default: throw new FormatException("Four-state vector accepts only 01XZ");
                 }
             }
-            return new(new BigInteger(bytes[..n], true), new BigInteger(bytes.Slice(n, n), true),
-                new BigInteger(bytes.Slice(2 * n, n), true));
+            return new(new BigInteger(vPlane, true), new BigInteger(xPlane, true), new BigInteger(zPlane, true));
         }
         finally { if (rented is not null) ArrayPool<byte>.Shared.Return(rented); }
     }
@@ -46,14 +48,17 @@ internal static class VectorText
             try
             {
                 bytes.Clear();
-                state.Value.TryWriteBytes(bytes[..n], out _, true);
-                state.Unknown.TryWriteBytes(bytes.Slice(n, n), out _, true);
-                state.HighZ.TryWriteBytes(bytes.Slice(2 * n, n), out _, true);
+                Span<byte> vPlane = bytes[..n];
+                Span<byte> xPlane = bytes.Slice(n, n);
+                Span<byte> zPlane = bytes.Slice(2 * n, n);
+                state.Value.TryWriteBytes(vPlane, out _, true);
+                state.Unknown.TryWriteBytes(xPlane, out _, true);
+                state.HighZ.TryWriteBytes(zPlane, out _, true);
                 for (int bit = 0; bit < text.Length; bit++)
                 {
                     int offset = bit >> 3, mask = 1 << (bit & 7);
-                    text[text.Length - 1 - bit] = (bytes[2 * n + offset] & mask) != 0 ? 'Z'
-                        : (bytes[n + offset] & mask) != 0 ? 'X' : (bytes[offset] & mask) != 0 ? '1' : '0';
+                    text[text.Length - 1 - bit] = (zPlane[offset] & mask) != 0 ? 'Z'
+                        : (xPlane[offset] & mask) != 0 ? 'X' : (vPlane[offset] & mask) != 0 ? '1' : '0';
                 }
             }
             finally { if (rented is not null) ArrayPool<byte>.Shared.Return(rented); }

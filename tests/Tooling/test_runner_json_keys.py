@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[2]
 
 class Tests(unittest.TestCase):
     def parse(self,text):
-        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net10.0/RunnerValidation.dll'),'json'],input=text,text=True,capture_output=True,check=True,timeout=30)
+        result=subprocess.run(['dotnet',str(ROOT/'tests/RunnerValidation/bin/Release/net11.0/RunnerValidation.dll'),'json'],input=text,text=True,capture_output=True,check=True,timeout=30)
         return json.loads(result.stdout)
 
     def test_unpaired_key_surrogates_are_invalid_data(self):
@@ -28,7 +28,7 @@ class Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='stb-json-key-') as temporary:
             manifest=Path(temporary)/'manifest.json'
             manifest.write_text('{"\\ud800":1}',encoding='utf-8')
-            cli=Path(os.environ.get('STB_RUNNER_CLI_DLL',str(ROOT/'tools/SharpTestBench.Runner/bin/Release/net10.0/SharpTestBench.Runner.dll')))
+            cli=Path(os.environ.get('STB_RUNNER_CLI_DLL',str(ROOT/'tools/SharpTestBench.Runner/bin/Release/net11.0/SharpTestBench.Runner.dll')))
             result=subprocess.run(['dotnet',str(cli),'run',str(manifest)],text=True,capture_output=True,timeout=30)
             self.assertEqual(1,result.returncode)
             self.assertIn('configuration_error',result.stderr)
