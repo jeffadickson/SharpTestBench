@@ -11,7 +11,7 @@ GitHub issues retain their own completion state; no issue or PR is changed here.
 
 Work on main; preserve unknown files and newer commits. Keep CI disabled and
 PR #62 untouched. Use independent Windows and WSL-native checkouts and outputs.
-Reuse pinned SDK 10.0.402, development adapters and separate released-reference
+Reuse the pinned SDK in `global.json` (`11.0.100`, plus a `.NET 10` shared runtime for `net10.0` tooling/tests), development adapters and separate released-reference
 cocotb environment. Production orchestration stays C#; use PowerShell, F#,
 FsCheck and the existing independent Python references where applicable.
 

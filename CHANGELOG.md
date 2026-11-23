@@ -1,5 +1,8 @@
 # Unreleased
 
+- Added nine advanced verification features (see `docs/INNOVATIONS.md`): incremental Roslyn SystemRDL (`.rdl`), IP-XACT (`.ipxact.xml`) & packed-struct (`.stbstruct.xml`) codegen with CSR mirrors (`STBGEN002`); native-paced valid/ready stream burst bridge (`native/streams.inc`, ABI bit 7); closed-loop coverage-guided `BitConstraint<W>` / `CoverageGuidedGenerator<T>` and deterministic `ddmin` `SequenceShrinker`; SVA-in-C# `TemporalMonitor` with rolling ring-buffer traces and GTKWave `.gtkw` export; provider-backed simulator state checkpointing & forked fault experiments (`native/checkpoints.inc`, ABI bit 8); `diff-sim` VCD differential & X-optimism detector; `inspect` self-contained interactive HTML Verification Explorer; `DirectAotHost` & `examples/NativeAotCounter` zero-`hostfxr` NativeAOT testbenches; and the `SharpTestBench.Protocols` generic-math VIP package (AXI-Stream, AXI4-Lite, APB, Wishbone, and `ProtocolScoreboard`).
+- Upgraded SDK pin to .NET 11.0.100 GA (`global.json` and Endurance pins, with pinned `.NET 10.0.15` runtime support for isolated Endurance setup), multi-targeted `SharpTestBench` for `net10.0;net11.0` (C# 15), upgraded standalone `SharpTestBench.Runner` to `net11.0` NativeAOT (`UseOptimizedPublish`, `KillOnParentExit`, `WaitForExitStatusAsync`), and fixed runtime/native/tooling audit findings (`OrderedDictionary` write order, `BoundedCapture` disposal/context safety, `cs_bind_gpi` retry handle cleanup, and generator/binding guards).
+- Added typed owned/borrowed Gather and Select with joined asynchronous cleanup, aggregate failure retention and a released cocotb 2.1 executable oracle (#44).
 - Added checked direct VPI packed transfers, ordered numeric batches and reusable read snapshots, native adjustable clocks, and linear four-state text conversion (#17, #19, #53). Retained portable C++20/O3/LTO/vectorization and conservative backend fallbacks.
 - Added native clock lifecycle failure injection and managed/native pulse equivalence; platform CI exercises the native-clock AXI workload and isolated DLL dependencies.
 
@@ -35,7 +38,7 @@
 - Added managed clock period/duty updates at cycle boundaries.
 - Preserved original release evidence; see docs/MIGRATION_0_8.md for breaking identifiers.
 
-# v0.8.0-alpha
+# v0.7.0-alpha
 
 - Native Verilator packed-range inference and typed inferred array views.
 - HDL roots/packages/drivers/loads queries with explicit discovery status.
@@ -119,6 +122,3 @@
 Initial runnable managed runtime, typed values/signals, simulator triggers,
 primitives, regression runner, generated bindings, pinned native GPI host,
 three-simulator checks, Python timing parity probe and performance experiments.
-
-- Add typed owned/borrowed Gather and Select with joined asynchronous cleanup,
-  aggregate failure retention and a released cocotb 2.1 executable oracle (#44).

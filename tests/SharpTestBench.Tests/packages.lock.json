@@ -125,6 +125,12 @@
       },
       "sharptestbench": {
         "type": "Project"
+      },
+      "sharptestbench.protocols": {
+        "type": "Project",
+        "dependencies": {
+          "SharpTestBench": "[0.8.0-alpha, )"
+        }
       }
     }
   }

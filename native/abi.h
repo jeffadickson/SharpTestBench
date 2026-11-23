@@ -134,6 +134,30 @@ CS_EXPORT int32_t cs_v1_clock_stop(void *handle);
 /** @brief Query VPI port direction by exact qualified name: 0 unknown, 1 input, 2 output, 3 inout.
  * Feature bit 6; simulator-thread-only. Borrows name and retains no handle. */
 CS_EXPORT int32_t cs_v1_port_direction(const char *name);
+/** @brief Sequential descriptor for one valid/ready stream beat (feature bit 7). */
+typedef struct cs_stream_beat { uint32_t data; uint32_t mask; uint16_t pre_idle; uint8_t flags; uint8_t reserved; } cs_stream_beat;
+/** @brief Signal handles and bounds for native-paced stream driving/capture (feature bit 7). */
+typedef struct cs_stream_config { void *clk; void *valid; void *ready; void *data; void *last; uint32_t data_bits; uint32_t max_cycles; } cs_stream_config;
+/** @brief Start driving a caller-pinned beat array on rising clock edges; status 0 started, 1 args, 2 width, 4 alloc, 6 const, 8 callback. */
+CS_EXPORT void *cs_v1_stream_drive_start(const cs_stream_config *cfg, const cs_stream_beat *beats, uint32_t count, cs_callback on_done, void *user_data, int32_t *status);
+/** @brief Start capturing handshaked beats into a caller-pinned beat array on rising clock edges. */
+CS_EXPORT void *cs_v1_stream_capture_start(const cs_stream_config *cfg, cs_stream_beat *beats, uint32_t count, cs_callback on_done, void *user_data, int32_t *status);
+/** @brief Stop a native stream session and retrieve completed beat count and final status (0 ok, 3 X/Z, 8 callback, 9 cycle timeout). */
+CS_EXPORT int32_t cs_v1_stream_stop(void *handle, uint32_t *completed_beats, int32_t *final_status);
+/** @brief Provider callbacks for simulator state checkpointing/forking (feature bit 8). */
+typedef int32_t (*cs_checkpoint_save_fn)(void *context, uint64_t *snapshot_id);
+typedef int32_t (*cs_checkpoint_restore_fn)(void *context, uint64_t snapshot_id);
+typedef int32_t (*cs_checkpoint_discard_fn)(void *context, uint64_t snapshot_id);
+/** @brief Register or clear (all-null) the simulator state-checkpoint provider (feature bit 8). */
+CS_EXPORT int32_t cs_v1_checkpoint_register_provider(cs_checkpoint_save_fn save, cs_checkpoint_restore_fn restore, cs_checkpoint_discard_fn discard, void *context);
+/** @brief Return 1 when an active state-checkpoint provider is registered, else 0. */
+CS_EXPORT int32_t cs_v1_checkpoint_supported(void);
+/** @brief Save current simulator state into a provider-assigned snapshot ID. */
+CS_EXPORT int32_t cs_v1_checkpoint_save(uint64_t *snapshot_id);
+/** @brief Restore simulator state from a previously saved snapshot ID. */
+CS_EXPORT int32_t cs_v1_checkpoint_restore(uint64_t snapshot_id);
+/** @brief Release a previously saved snapshot ID. */
+CS_EXPORT int32_t cs_v1_checkpoint_discard(uint64_t snapshot_id);
 #ifdef __cplusplus
 } // extern "C"
 #endif

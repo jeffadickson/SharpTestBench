@@ -24,11 +24,35 @@ Assert-UnlinkedDirectory $store
 if(!(Test-Path -LiteralPath $store -PathType Container)){[IO.Directory]::CreateDirectory($store)|Out-Null}
 function Get-PinnedSdk([string]$Candidate){
  if(!$Candidate -or !(Test-Path -LiteralPath (Join-Path $Candidate ('sdk/'+$pin.sdkVersion+'/dotnet.dll')))){return $null}
+ # Endurance tools and test assemblies still target net10.0; verify a 10.0 shared runtime resides in the same root.
+ if(!(Get-ChildItem -LiteralPath (Join-Path $Candidate 'shared/Microsoft.NETCore.App') -Directory -Filter '10.0.*' -ErrorAction SilentlyContinue)){return $null}
  $exe=Join-Path $Candidate $(if($IsWindows){'dotnet.exe'}else{'dotnet'})
  if(!(Test-Path -LiteralPath $exe)){return $null}
  $checked=Invoke-EnduranceNative -Executable $exe -Arguments @('--version') -Directory $Repository -Seconds 15
- if($checked.Passed -and $checked.Output.Trim() -eq $pin.sdkVersion){return $exe}
+ if(!$checked.Passed -or $checked.Output.Trim() -ne $pin.sdkVersion){return $null}
+ $runtimes=Invoke-EnduranceNative -Executable $exe -Arguments @('--list-runtimes') -Directory $Repository -Seconds 15
+ if($runtimes.Passed -and $runtimes.Output -match '(?m)^Microsoft\.NETCore\.App 10\.0\.\d+'){return $exe}
  return $null
+}
+function Install-VerifiedDotnetArchive([object]$PinEntry,[string]$ArchivePath,[string]$StagingPath,[bool]$Overwrite,[string]$Label){
+ $uri=[Uri]$PinEntry.url
+ if($uri.Scheme -ne 'https' -or $uri.Host -notin @('builds.dotnet.microsoft.com','download.visualstudio.microsoft.com','dotnetcli.azureedge.net','dotnetcli.blob.core.windows.net') -or $PinEntry.sha512 -notmatch '^[0-9a-f]{128}$'){throw ("Invalid official $Label download pin")}
+ $http=[Net.Http.HttpClient]::new();$timeout=[Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(180))
+ try{
+  $response=$http.GetAsync($uri,[Net.Http.HttpCompletionOption]::ResponseHeadersRead,$timeout.Token).GetAwaiter().GetResult()
+  $response.EnsureSuccessStatusCode()|Out-Null
+  $downloadStream=$response.Content.ReadAsStreamAsync($timeout.Token).GetAwaiter().GetResult()
+  $output=[IO.File]::Open($ArchivePath,[IO.FileMode]::CreateNew)
+  try{
+   $buffer=[byte[]]::new(65536);$total=0L
+   while(($count=$downloadStream.ReadAsync($buffer,0,$buffer.Length,$timeout.Token).GetAwaiter().GetResult()) -gt 0){$total+=$count;if($total -gt 536870912){throw ("$Label archive exceeds 512 MiB")};$output.Write($buffer,0,$count)}
+  }finally{$output.Dispose();$downloadStream.Dispose();$response.Dispose()}
+ }finally{$timeout.Dispose();$http.Dispose()}
+ if((Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA512).Hash.ToLowerInvariant() -ne $PinEntry.sha512){throw ("$Label SHA512 mismatch; nothing was extracted or executed")}
+ if($IsWindows){[IO.Compression.ZipFile]::ExtractToDirectory($ArchivePath,$StagingPath,$Overwrite)}else{
+  $file=[IO.File]::OpenRead($ArchivePath);$gzip=[IO.Compression.GZipStream]::new($file,[IO.Compression.CompressionMode]::Decompress)
+  try{[System.Formats.Tar.TarFile]::ExtractToDirectory($gzip,$StagingPath,$Overwrite)}finally{$gzip.Dispose();$file.Dispose()}
+ }
 }
 # Reuse existing matching tools first, including a per-user SDK after a system
 # updater has replaced a patch version. Never change global.json to fit PATH.
@@ -43,38 +67,29 @@ $candidates+=Join-Path $store ('sdk-'+$pin.sdkVersion)
 $sdk=$null
 foreach($candidate in $candidates|Where-Object {$_}|Select-Object -Unique){$sdk=Get-PinnedSdk $candidate;if($sdk){break}}
 if(!$sdk){
- if(!$InstallMissing){throw 'Pinned SDK unavailable; provision it or rerun setup with -InstallMissing for isolated installation'}
+ if(!$InstallMissing){throw 'Pinned SDK with Microsoft.NETCore.App 10.0.x runtime unavailable; provision both or rerun setup with -InstallMissing for isolated installation'}
  $rid=if($IsWindows){'win-x64'}else{'linux-x64'}
  $download=@($pin.downloads|Where-Object rid -eq $rid)[0]
- $uri=[Uri]$download.url
- if($uri.Scheme -ne 'https' -or $uri.Host -notin @('builds.dotnet.microsoft.com','download.visualstudio.microsoft.com','dotnetcli.azureedge.net','dotnetcli.blob.core.windows.net') -or $download.sha512 -notmatch '^[0-9a-f]{128}$'){throw 'Invalid official SDK download pin'}
+ $runtimeDownload=@($pin.runtime10Downloads|Where-Object rid -eq $rid)[0]
+ if(!$download -or !$runtimeDownload){throw 'Missing official .NET SDK or 10.0 runtime download pin for this RID'}
  $destination=Join-Path $store ('sdk-'+$pin.sdkVersion)
  if(Test-Path -LiteralPath $destination){throw 'Existing isolated SDK directory is incomplete or unrelated; preserve and inspect it rather than overwrite'}
- $archive=Join-Path $store ('sdk-download-'+[Guid]::NewGuid().ToString('N'))
+ $runtimeArchive=Join-Path $store ('runtime10-download-'+[Guid]::NewGuid().ToString('N'))
+ $sdkArchive=Join-Path $store ('sdk-download-'+[Guid]::NewGuid().ToString('N'))
+ $staging=Join-Path $store ('sdk-staging-'+[Guid]::NewGuid().ToString('N'))
  try{
-  $http=[Net.Http.HttpClient]::new();$timeout=[Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(180))
-  try{
-   $response=$http.GetAsync($uri,[Net.Http.HttpCompletionOption]::ResponseHeadersRead,$timeout.Token).GetAwaiter().GetResult()
-   $response.EnsureSuccessStatusCode()|Out-Null
-   $downloadStream=$response.Content.ReadAsStreamAsync($timeout.Token).GetAwaiter().GetResult()
-   $output=[IO.File]::Open($archive,[IO.FileMode]::CreateNew)
-   try{
-    $buffer=[byte[]]::new(65536);$total=0L
-    while(($count=$downloadStream.ReadAsync($buffer,0,$buffer.Length,$timeout.Token).GetAwaiter().GetResult()) -gt 0){$total+=$count;if($total -gt 536870912){throw 'SDK archive exceeds 512 MiB'};$output.Write($buffer,0,$count)}
-   }finally{$output.Dispose();$downloadStream.Dispose();$response.Dispose()}
-  }finally{$timeout.Dispose();$http.Dispose()}
-  if((Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash.ToLowerInvariant() -ne $download.sha512){throw 'SDK SHA512 mismatch; nothing was extracted or executed'}
-  $staging=Join-Path $store ('sdk-staging-'+[Guid]::NewGuid().ToString('N'))
   if(Test-Path -LiteralPath $staging){throw 'SDK staging directory already exists; preserve it'}
   [IO.Directory]::CreateDirectory($staging)|Out-Null
-  if($IsWindows){[IO.Compression.ZipFile]::ExtractToDirectory($archive,$staging,$false)}else{
-   $file=[IO.File]::OpenRead($archive);$gzip=[IO.Compression.GZipStream]::new($file,[IO.Compression.CompressionMode]::Decompress)
-   try{[System.Formats.Tar.TarFile]::ExtractToDirectory($gzip,$staging,$false)}finally{$gzip.Dispose();$file.Dispose()}
-  }
+  # Extract the 10.0 shared runtime first, then overlay the 11.0 SDK so the newer 11.0 dotnet muxer and hostfxr win.
+  Install-VerifiedDotnetArchive -PinEntry $runtimeDownload -ArchivePath $runtimeArchive -StagingPath $staging -Overwrite $false -Label 'Runtime 10.0'
+  Install-VerifiedDotnetArchive -PinEntry $download -ArchivePath $sdkArchive -StagingPath $staging -Overwrite $true -Label 'SDK'
   [IO.Directory]::Move($staging,$destination)
   $sdk=Get-PinnedSdk $destination
-  if(!$sdk){throw 'Verified SDK payload could not execute; check documented OS prerequisites'}
- }finally{if(Test-Path -LiteralPath $archive){Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue}}
+  if(!$sdk){throw 'Verified SDK payload could not execute with both SDK 11.0 and Runtime 10.0; check documented OS prerequisites'}
+ }finally{
+  foreach($tempPath in @($runtimeArchive,$sdkArchive)){if(Test-Path -LiteralPath $tempPath){Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue}}
+  if(Test-Path -LiteralPath $staging){Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue}
+ }
 }
 $env:DOTNET_ROOT=Split-Path -Parent $sdk;$env:CS_DOTNET_ROOT=$env:DOTNET_ROOT;$env:Path=$env:DOTNET_ROOT+[IO.Path]::PathSeparator+$env:Path
 $env:DOTNET_CLI_TELEMETRY_OPTOUT='1';$env:DOTNET_NOLOGO='1';$env:STB_ENDURANCE_POWERSHELL_VERSION=$PSVersionTable.PSVersion.ToString()

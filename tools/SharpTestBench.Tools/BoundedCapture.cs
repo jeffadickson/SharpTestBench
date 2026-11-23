@@ -13,9 +13,10 @@ internal sealed class CommandCaptureLimitException(string message,CapturedDiagno
 internal static class BoundedCapture
 {
     internal const int MaximumBytes=16*1024*1024;
-    sealed class Buffer : IDisposable
+    internal sealed class Buffer : IDisposable
     {
         readonly MemoryStream bytes=new();readonly object gate=new();
+        bool disposed;
         internal bool Limited {get;private set;}
         internal async Task Drain(Stream source,Action overflow,CancellationToken stop)
         {
@@ -25,6 +26,7 @@ internal static class BoundedCapture
                 bool notify=false;
                 lock(gate)
                 {
+                    if(disposed)return;
                     int retain=Math.Min(count,MaximumBytes-(int)bytes.Length);
                     bytes.Write(block,0,retain);
                     if(retain<count && !Limited) { Limited=true;notify=true; }
@@ -34,11 +36,24 @@ internal static class BoundedCapture
         }
         internal string Text()
         {
-            byte[] data;lock(gate)data=bytes.ToArray();
+            byte[] data;
+            lock(gate)
+            {
+                ObjectDisposedException.ThrowIf(disposed,this);
+                data=bytes.ToArray();
+            }
             using var reader=new StreamReader(new MemoryStream(data),Encoding.UTF8,true);
             return reader.ReadToEnd();
         }
-        public void Dispose() { lock(gate) bytes.Dispose(); }
+        public void Dispose()
+        {
+            lock(gate)
+            {
+                if(disposed)return;
+                disposed=true;
+                bytes.Dispose();
+            }
+        }
     }
     internal static async Task<CommandResult> Run(ProcessStartInfo start,TimeSpan? timeout,bool check)
     {

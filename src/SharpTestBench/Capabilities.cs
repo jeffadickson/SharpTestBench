@@ -8,7 +8,11 @@ public enum SimulatorFeature
     NativePackedRanges, RootDiscovery, PackageDiscovery, DriverDiscovery, LoadDiscovery,
     PackageVariables, NamedStructInference, FixedStringNul, DynamicStringNul,
     SignednessMetadata, VhdlObjects, MixedLanguageTraversal, ImmediateSignalVisibility,
-    VcdCapture, NativeClock, ExternalThreadWakeup
+    VcdCapture, NativeClock, ExternalThreadWakeup,
+    /// <summary>Native-paced valid/ready stream driving and capture (ABI bit 7).</summary>
+    NativeStreamBridge,
+    /// <summary>In-memory simulator state checkpointing and forking via registered provider (ABI bit 8).</summary>
+    StateCheckpoint
 }
 
 public sealed record SimulatorCapability(SimulatorFeature Feature, CapabilityStatus Status,
@@ -101,6 +105,14 @@ public sealed class SimulatorCapabilities
             Family is SimulatorFamily.Icarus or SimulatorFamily.Verilator ? CapabilityStatus.Supported : CapabilityStatus.Unverified,
             "Native clock requires ABI bit 4; pulse/cancellation equivalence is validated on Icarus and Verilator. Other families use managed clocks.", "GitHub #19; tests/Integration/PerformanceTests.cs");
         Unsupported(SimulatorFeature.ExternalThreadWakeup, "External work has no deterministic native simulator wakeup bridge.", "GitHub #36");
+        Set(SimulatorFeature.NativeStreamBridge,
+            (nativeFeatures & 128) == 0 ? CapabilityStatus.Unsupported :
+            Family is SimulatorFamily.Icarus or SimulatorFamily.Verilator ? CapabilityStatus.Conditional : CapabilityStatus.Unverified,
+            "Native stream bridge requires ABI bit 7 and known valid/ready/data handles; managed fallback remains available.", "native/streams.inc");
+        Set(SimulatorFeature.StateCheckpoint,
+            (nativeFeatures & 256) == 0 ? CapabilityStatus.Unsupported :
+            Family == SimulatorFamily.Verilator ? CapabilityStatus.Conditional : CapabilityStatus.Unsupported,
+            "State checkpointing requires ABI bit 8 and an active simulator provider (e.g., Verilator --savable); probe cs_v1_checkpoint_supported() at runtime.", "native/checkpoints.inc");
         entries = new System.Collections.ObjectModel.ReadOnlyDictionary<SimulatorFeature, SimulatorCapability>(map);
         All = Array.AsReadOnly(Enum.GetValues<SimulatorFeature>().Select(f => map[f]).ToArray());
     }

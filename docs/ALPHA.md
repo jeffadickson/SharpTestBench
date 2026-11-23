@@ -17,7 +17,7 @@ Intel Macs and Windows ARM64 are not validated.
 
 ## Build and try the source example
 
-Install .NET SDK **10.0.402** (global.json pins it), Python 3.12, Icarus Verilog and
+Install .NET SDK **11.0.100** (`global.json` pins it, plus the .NET 10 shared runtime for `net10.0` helper/example assemblies), Python 3.12, Icarus Verilog and
 an appropriate native compiler. Linux uses GCC; macOS uses Clang from the Xcode
 command-line tools; Windows uses MinGW-w64 GCC for the C++20 host (standard decltype binds
 the pinned GPI signatures). Building the pinned cocotb adapters on Windows also needs the C++

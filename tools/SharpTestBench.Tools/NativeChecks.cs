@@ -84,11 +84,11 @@ internal static class NativeChecks
         try
         {
             foreach (var name in exports.Append("sharptestbench_initialize")) _ = NativeLibrary.GetExport(library, name);
-            if (Marshal.GetDelegateForFunctionPointer<AbiVersion>(NativeLibrary.GetExport(library, "cs_abi_version"))() != 1 || Marshal.GetDelegateForFunctionPointer<AbiFeatures>(NativeLibrary.GetExport(library, "cs_abi_features"))() != 95) throw new InvalidDataException("Native ABI contract differs");
+            if (Marshal.GetDelegateForFunctionPointer<AbiVersion>(NativeLibrary.GetExport(library, "cs_abi_version"))() != 1 || Marshal.GetDelegateForFunctionPointer<AbiFeatures>(NativeLibrary.GetExport(library, "cs_abi_features"))() != 479) throw new InvalidDataException("Native ABI contract differs");
         }
         finally { NativeLibrary.Free(library); }
         var folder = context.At("build/native-build-check"); Directory.CreateDirectory(folder);
-        var source = Path.Combine(folder, "consumer.c"); File.WriteAllText(source, "#include \"abi.h\"\nint main(void) { return cs_abi_version() != 1 || cs_abi_features() != 95; }\n");
+        var source = Path.Combine(folder, "consumer.c"); File.WriteAllText(source, "#include \"abi.h\"\nint main(void) { return cs_abi_version() != 1 || cs_abi_features() != 479; }\n");
         var executable = Path.Combine(folder, OperatingSystem.IsWindows() ? "consumer.exe" : "consumer");
         context.Run([Environment.GetEnvironmentVariable("CC") ?? (OperatingSystem.IsMacOS() ? "clang" : "gcc"), "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", context.At("native"), source, host, "-o", executable]);
         context.Run([executable], environment: new Dictionary<string, string?> { [NativeBuildCommand.LoaderPath] = context.At("build") + Path.PathSeparator + Environment.GetEnvironmentVariable(NativeBuildCommand.LoaderPath) });

@@ -1,5 +1,6 @@
 # Documentation
 
+- [Advanced verification features (RDL/IP-XACT codegen, SVA-in-C#, shrinker, native streams, checkpoints, diff-sim, inspect, NativeAOT, protocols)](INNOVATIONS.md)
 - [Roslyn incremental bindings](GENERATOR.md)
 - [Alpha packages and installed consumers](PACKAGING.md)
 - [Concurrent simulator workspaces](WORKSPACES.md)

@@ -79,4 +79,44 @@ public sealed class DotNet11AuditRegressionTests
             environment: new Dictionary<string, string?> { ["FORCE_COLOR"] = "1" }, capture: true, check: true, timeout: TimeSpan.FromSeconds(15));
         Assert.Equal("NONE:1", result.Output);
     }
+
+    sealed class GatedChunkStream : Stream
+    {
+        readonly TaskCompletionSource<int> release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        readonly TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task ReadStarted => started.Task;
+        public void ReleaseBytes(int count) => release.TrySetResult(count);
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            started.TrySetResult();
+            int count = await release.Task.ConfigureAwait(false);
+            buffer.Span[..count].Fill((byte)'x');
+            return count;
+        }
+    }
+
+    [Fact]
+    public async Task LateDrainAfterBufferDisposeDoesNotThrowObjectDisposedException()
+    {
+        using var stream = new GatedChunkStream();
+        var buffer = new BoundedCapture.Buffer();
+        bool overflowed = false;
+        var drain = buffer.Drain(stream, () => overflowed = true, CancellationToken.None);
+        await stream.ReadStarted.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        buffer.Dispose();
+        stream.ReleaseBytes(16);
+        await drain.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.False(overflowed);
+        Assert.Throws<ObjectDisposedException>(() => buffer.Text());
+    }
 }

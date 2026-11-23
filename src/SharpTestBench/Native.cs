@@ -119,6 +119,42 @@ internal static class Native
     internal static extern int cs_v1_clock_update(nint handle, ulong high, ulong low);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int cs_v1_clock_stop(nint handle);
+    /// <summary>Sequential descriptor matching cs_stream_beat for native-paced valid/ready bursts.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct StreamBeat
+    {
+        internal uint Data;
+        internal uint Mask;
+        internal ushort PreIdle;
+        internal byte Flags;
+        internal byte Reserved;
+    }
+    /// <summary>Sequential descriptor matching cs_stream_config for native-paced stream sessions.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct StreamConfig
+    {
+        internal nint Clk;
+        internal nint Valid;
+        internal nint Ready;
+        internal nint Data;
+        internal nint Last;
+        internal uint DataBits;
+        internal uint MaxCycles;
+    }
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern unsafe nint cs_v1_stream_drive_start(StreamConfig* cfg, StreamBeat* beats, uint count, Callback onDone, nint userData, out int status);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern unsafe nint cs_v1_stream_capture_start(StreamConfig* cfg, StreamBeat* beats, uint count, Callback onDone, nint userData, out int status);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int cs_v1_stream_stop(nint handle, out uint completedBeats, out int finalStatus);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int cs_v1_checkpoint_supported();
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int cs_v1_checkpoint_save(out ulong snapshotId);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int cs_v1_checkpoint_restore(ulong snapshotId);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int cs_v1_checkpoint_discard(ulong snapshotId);
     internal static void VerifyAbi()
     {
         uint actual = cs_abi_version();

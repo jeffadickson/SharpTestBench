@@ -6,7 +6,7 @@ its build symbol supplies xUnit3 cancellation. The isolated subject source-links
 only the exact production EnduranceProcess.cs. This keeps the established six-
 guard campaign and its evidence schema unchanged.
 
-Select SDK10.0.402, restore the solution in locked mode and build Release first.
+Select the SDK pinned in `global.json` (`11.0.100`, with a `Microsoft.NETCore.App 10.0.x` runtime), restore the solution in locked mode and build Release first.
 From the checkout, use PowerShell7.4+ to select only the read/write context flags:
 
 ```powershell

@@ -44,7 +44,12 @@ static inline const char *stb_error(void) {
     snprintf(message, sizeof message, "Windows loader error %lu", (unsigned long)GetLastError());
     return message;
 }
+/** @brief Release a module handle when binding fails before ownership begins. */
+static inline void stb_close(void *module) {
+    if (module) FreeLibrary((HMODULE)module);
+}
 #define dlopen stb_open
+#define dlclose stb_close
 #define dlsym stb_symbol
 #define dlerror stb_error
 #define STB_EXPORT __declspec(dllexport)

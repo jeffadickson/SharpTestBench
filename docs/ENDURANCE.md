@@ -46,9 +46,10 @@ PowerShell dependency provisioning and host bootstrap are outside that field as
 well as outside the campaign budget. Baseline verification has its own bounded
 execution before the campaign. These fields are not an end-to-end job duration.
 
-Setup reuses the SDK selected by `global.json` (10.0.402), Python 3.12, an existing
+Setup reuses the SDK selected by `global.json` (11.0.100) together with a
+`Microsoft.NETCore.App 10.0.x` shared runtime, Python 3.12, an existing
 StrictDoc 0.30.4 environment and repository-local .NET tools. `-InstallMissing`
-allows isolated SDK/StrictDoc installation. SDK URLs and SHA-512 values are pinned
+allows isolated SDK/runtime/StrictDoc installation. SDK and `.NET 10.0.15` runtime URLs and SHA-512 values are pinned
 in `tools/Endurance/dependencies.json`; fresh StrictDoc environments use the
 hash-locked, wheels-only PyPI inventory alongside it. Existing matching StrictDoc
 environments are reused without replacing their transitive packages. NuGet uses

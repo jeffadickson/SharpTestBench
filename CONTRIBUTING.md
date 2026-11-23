@@ -17,7 +17,7 @@ Start with [README](README.md), the [documentation index](docs/README.md), and
 | docs | Design notes, compatibility, task index and historical evidence |
 | third_party | Pinned upstream source and license/provenance records |
 
-Open SharpTestBench.slnx with a .NET 10-capable IDE. Run `dotnet build
+Open SharpTestBench.slnx with a .NET 11-capable IDE (`global.json` pins SDK `11.0.100`; install the .NET 10 runtime alongside it for `net10.0` helper/test projects). Run `dotnet build
 SharpTestBench.slnx -c Release` and `dotnet run --project tests/SharpTestBench.Tests
 -c Release`. Native tests require Linux x86-64 and the dependencies in README.
 

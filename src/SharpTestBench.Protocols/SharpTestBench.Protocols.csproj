@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <LangVersion>15</LangVersion>
+    <Description>Typed IWidth-generic bus functional models (AXI-Stream, AXI4-Lite, APB, Wishbone) and scoreboards for SharpTestBench.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SharpTestBench/SharpTestBench.csproj" />
+  </ItemGroup>
+</Project>

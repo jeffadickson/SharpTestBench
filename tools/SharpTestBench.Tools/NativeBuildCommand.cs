@@ -69,7 +69,7 @@ internal static class NativeBuildCommand
             Directory.Delete(staging, true);
         }
         var output = Path.Combine(directory, HostName);
-        var hashes = new[] { "native/host.cpp", "native/abi.cpp", "native/transport.inc", "native/clocks.inc", "native/abi.h", "native/platform.h" }.ToDictionary(path => path, path => CiCommands.Hash(context.At(path)));
+        var hashes = new[] { "native/host.cpp", "native/abi.cpp", "native/transport.inc", "native/clocks.inc", "native/streams.inc", "native/checkpoints.inc", "native/abi.h", "native/platform.h" }.ToDictionary(path => path, path => CiCommands.Hash(context.At(path)));
         StrictJson.Write(Path.Combine(directory, "native-build.json"), new { rid = Rid, language = "C++20", profile, command, compiler = version, vectorization = vectors, vectorization_diagnostics = result.Error, sources = hashes, output_sha256 = CiCommands.Hash(output) });
         return output;
     }

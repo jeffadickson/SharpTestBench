@@ -92,7 +92,7 @@ For Windows and macOS source setup and the counter example, see [ALPHA.md](docs/
 
 ## Build and run (Linux x86-64)
 
-Prerequisites: .NET 10 SDK, Python 3.12+, a C++20-capable GCC/G++ or Clang toolchain with LTO, and a supported simulator.
+Prerequisites: .NET 11 SDK (pinned to `11.0.100` in `global.json`, plus the .NET 10 shared runtime for `net10.0` helper/test assemblies), Python 3.12+, a C++20-capable GCC/G++ or Clang toolchain with LTO, and a supported simulator.
 The native bridge uses an optimized C++20 release profile; see [native build details](docs/NATIVE_ABI.md#c20-release-build-and-source-documentation).
 Pin cocotb to commit `5fa952e92c46fd9cb58f55a8655312a4bf02e7de`.
 The source snapshot is included in `third_party/cocotb-source.tar.gz`.
@@ -141,7 +141,7 @@ host, build settings and licenses. The pinned GPI libraries and simulator must
 still be installed separately; this is not a self-contained simulator distribution.
 The release ZIP includes the package under `packages/`.
 
-Add the package from a local NuGet feed to a .NET 10 test library. The package's
+Add the package from a local NuGet feed to a .NET 10 or .NET 11 test library. The package's
 build settings copy runtime dependencies and generate runtimeconfig.json (opt out
 with `SharpTestBenchCopyRuntimeAssets=false`). Use the same unmanaged Entry.Initialize
 pattern shown in `tests/Integration/Tests.cs`, then:

@@ -79,99 +79,79 @@ const char *cs_bind_gpi(void) {
     static int bound;
     static char error[512];
     if (bound) return NULL;
+    void *loaded = NULL;
+#ifdef _WIN32
+    const wchar_t *wide_gpi = _wgetenv(L"CS_GPI_LIBRARY");
+    const wchar_t *target_wide = (wide_gpi && *wide_gpi) ? wide_gpi : L"gpi.dll";
+    loaded = (void *)LoadLibraryW(target_wide);
+    if (!loaded) {
+        char utf8_path[256];
+        int written = WideCharToMultiByte(CP_UTF8, 0, target_wide, -1, utf8_path, static_cast<int>(sizeof utf8_path), nullptr, nullptr);
+        const char *display_path = written > 0 ? utf8_path : "gpi.dll";
+        snprintf(error, sizeof error, "%s: %s", display_path, dlerror());
+        return error;
+    }
+#else
     const char *gpi_path = getenv("CS_GPI_LIBRARY");
     if (!gpi_path || !*gpi_path) {
-#if defined(_WIN32)
-        gpi_path = "gpi.dll";
-#elif defined(__APPLE__)
+#if defined(__APPLE__)
         gpi_path = "libgpi.dylib";
 #else
         gpi_path = "libgpi.so";
 #endif
     }
-    void *loaded = NULL;
-#ifdef _WIN32
-    const wchar_t *wide_gpi = _wgetenv(L"CS_GPI_LIBRARY");
-    loaded = (void *)LoadLibraryW((wide_gpi && *wide_gpi) ? wide_gpi : L"gpi.dll");
-#else
     loaded = dlopen(gpi_path, RTLD_NOW | RTLD_LOCAL);
-#endif
     if (!loaded) { snprintf(error, sizeof error, "%s: %s", gpi_path, dlerror()); return error; }
+#endif
+    auto bind_symbol = [&]<typename T>(T &target, const char *name) -> const char * {
+        target = reinterpret_cast<T>(dlsym(loaded, name));
+        if (!target) {
+            dlclose(loaded);
+            snprintf(error, sizeof error, "missing GPI symbol: %s", name);
+            return error;
+        }
+        return nullptr;
+    };
+    const char *missing = nullptr;
+    if ((missing = bind_symbol(p_gpi_register_start_of_sim_time_callback, "gpi_register_start_of_sim_time_callback"))) return missing;
+    if ((missing = bind_symbol(p_gpi_register_timed_callback, "gpi_register_timed_callback"))) return missing;
+    if ((missing = bind_symbol(p_gpi_register_value_change_callback, "gpi_register_value_change_callback"))) return missing;
+    if ((missing = bind_symbol(p_gpi_register_readonly_callback, "gpi_register_readonly_callback"))) return missing;
+    if ((missing = bind_symbol(p_gpi_register_readwrite_callback, "gpi_register_readwrite_callback"))) return missing;
+    if ((missing = bind_symbol(p_gpi_register_nexttime_callback, "gpi_register_nexttime_callback"))) return missing;
+    if ((missing = bind_symbol(p_gpi_remove_cb, "gpi_remove_cb"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_root_handle, "gpi_get_root_handle"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_handle_by_name, "gpi_get_handle_by_name"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_handle_by_index, "gpi_get_handle_by_index"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_num_elems, "gpi_get_num_elems"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_range_left, "gpi_get_range_left"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_range_right, "gpi_get_range_right"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_object_type, "gpi_get_object_type"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_signal_name_str, "gpi_get_signal_name_str"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_signal_value_binstr, "gpi_get_signal_value_binstr"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_signal_value_real, "gpi_get_signal_value_real"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_signal_value_str, "gpi_get_signal_value_str"))) return missing;
+    if ((missing = bind_symbol(p_gpi_set_signal_value_binstr, "gpi_set_signal_value_binstr"))) return missing;
+    if ((missing = bind_symbol(p_gpi_set_signal_value_real, "gpi_set_signal_value_real"))) return missing;
+    if ((missing = bind_symbol(p_gpi_set_signal_value_str, "gpi_set_signal_value_str"))) return missing;
+    if ((missing = bind_symbol(p_gpi_iterate, "gpi_iterate"))) return missing;
+    if ((missing = bind_symbol(p_gpi_next, "gpi_next"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_sim_time, "gpi_get_sim_time"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_sim_precision, "gpi_get_sim_precision"))) return missing;
+    if ((missing = bind_symbol(p_gpi_finish, "gpi_finish"))) return missing;
+    if ((missing = bind_symbol(p_gpi_is_signed, "gpi_is_signed"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_simulator_product, "gpi_get_simulator_product"))) return missing;
+    if ((missing = bind_symbol(p_gpi_set_signal_value_int, "gpi_set_signal_value_int"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_range_dir, "gpi_get_range_dir"))) return missing;
+    if ((missing = bind_symbol(p_gpi_is_constant, "gpi_is_constant"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_signal_value_long, "gpi_get_signal_value_long"))) return missing;
+    if ((missing = bind_symbol(p_gpi_register_end_of_sim_time_callback, "gpi_register_end_of_sim_time_callback"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_signal_fullname_str, "gpi_get_signal_fullname_str"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_signal_type_str, "gpi_get_signal_type_str"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_definition_name, "gpi_get_definition_name"))) return missing;
+    if ((missing = bind_symbol(p_gpi_get_definition_file, "gpi_get_definition_file"))) return missing;
     gpi = loaded;
-    p_gpi_register_start_of_sim_time_callback = reinterpret_cast<decltype(p_gpi_register_start_of_sim_time_callback)>(dlsym(gpi, "gpi_register_start_of_sim_time_callback"));
-    if (!p_gpi_register_start_of_sim_time_callback) return "missing GPI symbol: gpi_register_start_of_sim_time_callback";
-    p_gpi_register_timed_callback = reinterpret_cast<decltype(p_gpi_register_timed_callback)>(dlsym(gpi, "gpi_register_timed_callback"));
-    if (!p_gpi_register_timed_callback) return "missing GPI symbol: gpi_register_timed_callback";
-    p_gpi_register_value_change_callback = reinterpret_cast<decltype(p_gpi_register_value_change_callback)>(dlsym(gpi, "gpi_register_value_change_callback"));
-    if (!p_gpi_register_value_change_callback) return "missing GPI symbol: gpi_register_value_change_callback";
-    p_gpi_register_readonly_callback = reinterpret_cast<decltype(p_gpi_register_readonly_callback)>(dlsym(gpi, "gpi_register_readonly_callback"));
-    if (!p_gpi_register_readonly_callback) return "missing GPI symbol: gpi_register_readonly_callback";
-    p_gpi_register_readwrite_callback = reinterpret_cast<decltype(p_gpi_register_readwrite_callback)>(dlsym(gpi, "gpi_register_readwrite_callback"));
-    if (!p_gpi_register_readwrite_callback) return "missing GPI symbol: gpi_register_readwrite_callback";
-    p_gpi_register_nexttime_callback = reinterpret_cast<decltype(p_gpi_register_nexttime_callback)>(dlsym(gpi, "gpi_register_nexttime_callback"));
-    if (!p_gpi_register_nexttime_callback) return "missing GPI symbol: gpi_register_nexttime_callback";
-    p_gpi_remove_cb = reinterpret_cast<decltype(p_gpi_remove_cb)>(dlsym(gpi, "gpi_remove_cb"));
-    if (!p_gpi_remove_cb) return "missing GPI symbol: gpi_remove_cb";
-    p_gpi_get_root_handle = reinterpret_cast<decltype(p_gpi_get_root_handle)>(dlsym(gpi, "gpi_get_root_handle"));
-    if (!p_gpi_get_root_handle) return "missing GPI symbol: gpi_get_root_handle";
-    p_gpi_get_handle_by_name = reinterpret_cast<decltype(p_gpi_get_handle_by_name)>(dlsym(gpi, "gpi_get_handle_by_name"));
-    if (!p_gpi_get_handle_by_name) return "missing GPI symbol: gpi_get_handle_by_name";
-    p_gpi_get_handle_by_index = reinterpret_cast<decltype(p_gpi_get_handle_by_index)>(dlsym(gpi, "gpi_get_handle_by_index"));
-    if (!p_gpi_get_handle_by_index) return "missing GPI symbol: gpi_get_handle_by_index";
-    p_gpi_get_num_elems = reinterpret_cast<decltype(p_gpi_get_num_elems)>(dlsym(gpi, "gpi_get_num_elems"));
-    if (!p_gpi_get_num_elems) return "missing GPI symbol: gpi_get_num_elems";
-    p_gpi_get_range_left = reinterpret_cast<decltype(p_gpi_get_range_left)>(dlsym(gpi, "gpi_get_range_left"));
-    if (!p_gpi_get_range_left) return "missing GPI symbol: gpi_get_range_left";
-    p_gpi_get_range_right = reinterpret_cast<decltype(p_gpi_get_range_right)>(dlsym(gpi, "gpi_get_range_right"));
-    if (!p_gpi_get_range_right) return "missing GPI symbol: gpi_get_range_right";
-    p_gpi_get_object_type = reinterpret_cast<decltype(p_gpi_get_object_type)>(dlsym(gpi, "gpi_get_object_type"));
-    if (!p_gpi_get_object_type) return "missing GPI symbol: gpi_get_object_type";
-    p_gpi_get_signal_name_str = reinterpret_cast<decltype(p_gpi_get_signal_name_str)>(dlsym(gpi, "gpi_get_signal_name_str"));
-    if (!p_gpi_get_signal_name_str) return "missing GPI symbol: gpi_get_signal_name_str";
-    p_gpi_get_signal_value_binstr = reinterpret_cast<decltype(p_gpi_get_signal_value_binstr)>(dlsym(gpi, "gpi_get_signal_value_binstr"));
-    if (!p_gpi_get_signal_value_binstr) return "missing GPI symbol: gpi_get_signal_value_binstr";
-    p_gpi_get_signal_value_real = reinterpret_cast<decltype(p_gpi_get_signal_value_real)>(dlsym(gpi, "gpi_get_signal_value_real"));
-    if (!p_gpi_get_signal_value_real) return "missing GPI symbol: gpi_get_signal_value_real";
-    p_gpi_get_signal_value_str = reinterpret_cast<decltype(p_gpi_get_signal_value_str)>(dlsym(gpi, "gpi_get_signal_value_str"));
-    if (!p_gpi_get_signal_value_str) return "missing GPI symbol: gpi_get_signal_value_str";
-    p_gpi_set_signal_value_binstr = reinterpret_cast<decltype(p_gpi_set_signal_value_binstr)>(dlsym(gpi, "gpi_set_signal_value_binstr"));
-    if (!p_gpi_set_signal_value_binstr) return "missing GPI symbol: gpi_set_signal_value_binstr";
-    p_gpi_set_signal_value_real = reinterpret_cast<decltype(p_gpi_set_signal_value_real)>(dlsym(gpi, "gpi_set_signal_value_real"));
-    if (!p_gpi_set_signal_value_real) return "missing GPI symbol: gpi_set_signal_value_real";
-    p_gpi_set_signal_value_str = reinterpret_cast<decltype(p_gpi_set_signal_value_str)>(dlsym(gpi, "gpi_set_signal_value_str"));
-    if (!p_gpi_set_signal_value_str) return "missing GPI symbol: gpi_set_signal_value_str";
-    p_gpi_iterate = reinterpret_cast<decltype(p_gpi_iterate)>(dlsym(gpi, "gpi_iterate"));
-    if (!p_gpi_iterate) return "missing GPI symbol: gpi_iterate";
-    p_gpi_next = reinterpret_cast<decltype(p_gpi_next)>(dlsym(gpi, "gpi_next"));
-    if (!p_gpi_next) return "missing GPI symbol: gpi_next";
-    p_gpi_get_sim_time = reinterpret_cast<decltype(p_gpi_get_sim_time)>(dlsym(gpi, "gpi_get_sim_time"));
-    if (!p_gpi_get_sim_time) return "missing GPI symbol: gpi_get_sim_time";
-    p_gpi_get_sim_precision = reinterpret_cast<decltype(p_gpi_get_sim_precision)>(dlsym(gpi, "gpi_get_sim_precision"));
-    if (!p_gpi_get_sim_precision) return "missing GPI symbol: gpi_get_sim_precision";
-    p_gpi_finish = reinterpret_cast<decltype(p_gpi_finish)>(dlsym(gpi, "gpi_finish"));
-    if (!p_gpi_finish) return "missing GPI symbol: gpi_finish";
-    p_gpi_is_signed = reinterpret_cast<decltype(p_gpi_is_signed)>(dlsym(gpi, "gpi_is_signed"));
-    if (!p_gpi_is_signed) return "missing GPI symbol: gpi_is_signed";
-    p_gpi_get_simulator_product = reinterpret_cast<decltype(p_gpi_get_simulator_product)>(dlsym(gpi, "gpi_get_simulator_product"));
-    if (!p_gpi_get_simulator_product) return "missing GPI symbol: gpi_get_simulator_product";
-    p_gpi_set_signal_value_int = reinterpret_cast<decltype(p_gpi_set_signal_value_int)>(dlsym(gpi, "gpi_set_signal_value_int"));
-    if (!p_gpi_set_signal_value_int) return "missing GPI symbol: gpi_set_signal_value_int";
-    p_gpi_get_range_dir = reinterpret_cast<decltype(p_gpi_get_range_dir)>(dlsym(gpi, "gpi_get_range_dir"));
-    if (!p_gpi_get_range_dir) return "missing GPI symbol: gpi_get_range_dir";
-    p_gpi_is_constant = reinterpret_cast<decltype(p_gpi_is_constant)>(dlsym(gpi, "gpi_is_constant"));
-    if (!p_gpi_is_constant) return "missing GPI symbol: gpi_is_constant";
-    p_gpi_get_signal_value_long = reinterpret_cast<decltype(p_gpi_get_signal_value_long)>(dlsym(gpi, "gpi_get_signal_value_long"));
-    if (!p_gpi_get_signal_value_long) return "missing GPI symbol: gpi_get_signal_value_long";
-    p_gpi_register_end_of_sim_time_callback = reinterpret_cast<decltype(p_gpi_register_end_of_sim_time_callback)>(dlsym(gpi, "gpi_register_end_of_sim_time_callback"));
-    if (!p_gpi_register_end_of_sim_time_callback) return "missing GPI symbol: gpi_register_end_of_sim_time_callback";
-    p_gpi_get_signal_fullname_str = reinterpret_cast<decltype(p_gpi_get_signal_fullname_str)>(dlsym(gpi, "gpi_get_signal_fullname_str"));
-    if (!p_gpi_get_signal_fullname_str) return "missing GPI symbol: gpi_get_signal_fullname_str";
-    p_gpi_get_signal_type_str = reinterpret_cast<decltype(p_gpi_get_signal_type_str)>(dlsym(gpi, "gpi_get_signal_type_str"));
-    if (!p_gpi_get_signal_type_str) return "missing GPI symbol: gpi_get_signal_type_str";
-    p_gpi_get_definition_name = reinterpret_cast<decltype(p_gpi_get_definition_name)>(dlsym(gpi, "gpi_get_definition_name"));
-    if (!p_gpi_get_definition_name) return "missing GPI symbol: gpi_get_definition_name";
-    p_gpi_get_definition_file = reinterpret_cast<decltype(p_gpi_get_definition_file)>(dlsym(gpi, "gpi_get_definition_file"));
-    if (!p_gpi_get_definition_file) return "missing GPI symbol: gpi_get_definition_file";
+    (void)gpi;
     bound = 1;
     return NULL;
 }
@@ -255,8 +235,8 @@ const char * cs_v1_gpi_get_definition_file(void * signal) { return p_gpi_get_def
    The pinned GPI still uses binary strings; no simulator-private handles used. */
 #include <stdlib.h>
 #include <string.h>
-/** @brief Advertise ABI-v1 extensions: packed transport/metadata, batches, clocks and port directions (bit 6). */
-uint64_t cs_abi_features(void) { return 95; }
+/** @brief Advertise ABI-v1 extensions: packed transport/metadata, batches, clocks, port directions (bit 6), stream bridge (bit 7), and checkpoints (bit 8). */
+uint64_t cs_abi_features(void) { return 479; }
 
 #include "transport.inc"
 
@@ -401,6 +381,8 @@ int32_t cs_v1_write_planes(void *signal, uint32_t bits, const uint8_t *buffer, u
 }
 
 #include "clocks.inc"
+#include "streams.inc"
+#include "checkpoints.inc"
 
 /** @brief Read authoritative VPI direction metadata; never infer direction from names or drivers.
  * Only known VPI families are queried. Temporary VPI handles are released before
