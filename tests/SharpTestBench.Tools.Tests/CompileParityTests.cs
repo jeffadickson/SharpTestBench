@@ -48,7 +48,7 @@ public sealed class CompileParityTests
     [Fact] public void AdapterMismatchCannotSilentlyQualifyDifferentRunnerInputs()
     {
         var config=ParityLegacyCommand.Read(Manifest());
-        var adapter=new CocotbAdapter("fixture","python","libs","boot","gpi,entry","impl:entry",null,null);
+        var adapter=new NativeSimulatorAdapter("fixture","libs","boot","gpi,entry","impl:entry");
         ParityLegacyCommand.ValidateAdapter(config,Root,adapter);
         Assert.Throws<InvalidDataException>(()=>ParityLegacyCommand.ValidateAdapter(config with { GpiLibrary="other" },Root,adapter));
         Assert.Throws<InvalidDataException>(()=>ParityLegacyCommand.ValidateAdapter(config with { GpiImpl="impl:other_entry" },Root,adapter));

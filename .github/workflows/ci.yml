@@ -19,31 +19,22 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci install-deps linux
-      - name: Install pinned cocotb adapters
-        run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci install-adapter --gnu
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release -- audit-reviews --source build/upstream/cocotb-source
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release -- array-reference --check
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release -- logic-reference --check
+      - name: Build standalone native host and IEEE 1800 VPI backend (zero cocotb / zero Python)
+        run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci install-adapter
       - run: dotnet build SharpTestBench.slnx -c Release -p:RestoreLockedMode=true
-      - run: python -m unittest discover -s tests/Tooling -v
       - run: dotnet run --project tests/SharpTestBench.Tools.Tests -c Release --no-build -- -xml build/helper-results.xml
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- managed-tests
       - run: dotnet run --project tests/SharpTestBench.Generators.Tests -c Release --no-build -- -xml build/generator-results.xml
+      - run: dotnet tests/SharpTestBench.TestingPlatform.Tests/bin/Release/net10.0/SharpTestBench.TestingPlatform.Tests.dll
+      - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- documentation --managed-only
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- run --sim icarus --log-json build/icarus-events.jsonl --waves build/icarus.vcd
       - name: Install pinned NVC for VHDL value callbacks
         run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- ci install-nvc
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- run --sim nvc --label nvc
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- native-build-check
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- queue-reference --label icarus
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- queue-reference --label nvc
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- structured-reference-env --label icarus
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- logging-check --label icarus
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- coverage-check --label icarus
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- timing-parity --sim icarus --label icarus
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- wave-check --label icarus
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- wave-tests
       - run: dotnet build examples/Counter -c Release
@@ -61,7 +52,6 @@ jobs:
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- native-package
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- stage-tests
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- typecheck
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- parity --label icarus
       - name: Validate managed debugger inside Icarus
         run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- ci debugger-check
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- native-debugger-tests
@@ -79,9 +69,6 @@ jobs:
             build/*results.*
             build/native-build*.json
             build/native-vectorization.txt
-            build/upstream/native-profile.json
-            build/upstream/cocotb-source/build/**/CMakeCache.txt
-            build/upstream/cocotb-source/build/**/compile_commands.json
             build/packages-*/*.nupkg
             build/package-evidence-*/**
             build/workspace-check/**
@@ -97,7 +84,6 @@ jobs:
             build/*events.jsonl
             build/*artifacts.json
             build/*.vcd
-            build/*python-order.*
             build/*run.log
             build/*trace.txt*
             build/typecheck.log
@@ -124,19 +110,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci install-deps verilator
       - name: Build pinned Verilator 5.048
         run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci install-verilator
-      - name: Install pinned native adapters
-        run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci install-adapter --gnu
+      - name: Build standalone native host and IEEE 1800 VPI backend (zero cocotb / zero Python)
+        run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci install-adapter
       - run: dotnet build SharpTestBench.slnx -c Release -p:RestoreLockedMode=true
-      - run: python -m unittest discover -s tests/Tooling -v
       - run: dotnet run --project tests/SharpTestBench.Tools.Tests -c Release --no-build -- -xml build/helper-results.xml
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- run --sim verilator --label verilator --waves build/verilator.vcd
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- queue-reference --label verilator
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- wave-check --label verilator
       - name: Check benchmark values using the same compiled model
         run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- run --sim verilator --no-build --project Benchmark --sim-executable build/verilator/top --label verilator-benchmark
@@ -168,9 +149,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - name: Install macOS simulator
         if: runner.os == 'macOS'
         run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci install-deps macos
@@ -183,13 +161,9 @@ jobs:
       - name: Select matching Windows simulator and target SDK
         if: runner.os == 'Windows'
         run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci windows-toolchain --root "${{ steps.msys2.outputs.msys2-location }}" --variant ucrt64
-      - name: Install pinned native adapters
+      - name: Build standalone native host and IEEE 1800 VPI backend (zero cocotb / zero Python)
         run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci install-adapter
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release -- audit-reviews --source build/upstream/cocotb-source
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release -- array-reference --check
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release -- logic-reference --check
       - run: dotnet build SharpTestBench.slnx -c Release -p:RestoreLockedMode=true
-      - run: python -m unittest discover -s tests/Tooling -v
       - run: dotnet run --project tests/SharpTestBench.Tools.Tests -c Release --no-build -- -xml build/helper-results.xml
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- managed-tests
       - run: dotnet run --project tests/SharpTestBench.Generators.Tests -c Release --no-build -- -xml build/generator-results.xml
@@ -205,8 +179,6 @@ jobs:
         env:
           CS_DOTNET_ROOT: ${{ env.DOTNET_ROOT }}
         run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- ci layouts
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- queue-reference --label platform-icarus
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- structured-reference-env --label platform-icarus
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- wave-check --label platform-icarus
       - run: dotnet build examples/Counter -c Release
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- run --sim icarus --no-build --assembly examples/Counter/bin/Release/net10.0/Counter.dll --source examples/Counter/counter.sv --top counter --entry-type "Entry, Counter" --label counter --waves build/counter.vcd
@@ -230,9 +202,6 @@ jobs:
             build/*results.*
             build/native-build*.json
             build/native-vectorization.txt
-            build/upstream/native-profile.json
-            build/upstream/cocotb-source/build/**/CMakeCache.txt
-            build/upstream/cocotb-source/build/**/compile_commands.json
             build/packages-*/*.nupkg
             build/package-evidence-*/**
             build/workspace-check/**
@@ -260,9 +229,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
           name: linux-test-results
@@ -286,9 +252,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
           path: downloaded

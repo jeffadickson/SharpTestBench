@@ -1,17 +1,36 @@
 namespace SharpTestBench;
 
 /// <summary>An empty native iterator cannot distinguish no objects from missing backend support.</summary>
-public enum DiscoveryStatus { Observed, Unavailable, Unsupported }
+public enum DiscoveryStatus
+{
+    /// <summary>One or more objects were returned by the backend iterator.</summary>
+    Observed,
+    /// <summary>No objects were returned; either the relation is empty or metadata is unavailable.</summary>
+    Unavailable,
+    /// <summary>The active simulator backend does not support this discovery query.</summary>
+    Unsupported
+}
 
+/// <summary>Result of a GPI object discovery query, including status, observed objects, and diagnostic explanation.</summary>
 public sealed record ObjectDiscovery(
     DiscoveryStatus Status, IReadOnlyList<HdlObject> Objects, string Explanation);
 
 /// <summary>A bit-addressable view of the range exposed by GPI, not a reconstruction of HDL source types.</summary>
-public enum PackedLayoutSource { Unavailable, GpiBitRange, NativePackedRanges }
+public enum PackedLayoutSource
+{
+    /// <summary>No packed bit layout could be determined from the backend.</summary>
+    Unavailable,
+    /// <summary>Layout was inferred from the flattened GPI-visible bit range.</summary>
+    GpiBitRange,
+    /// <summary>Layout was obtained from native VPI packed dimension ranges.</summary>
+    NativePackedRanges
+}
 
+/// <summary>Result of attempting to infer a packed bit layout for an HDL object.</summary>
 public sealed record PackedLayoutDiscovery(PackedLayout? Layout, string Explanation,
     PackedLayoutSource Source = PackedLayoutSource.Unavailable)
 {
+    /// <summary>Whether a packed layout was discovered.</summary>
     public bool Available => Layout is not null;
 }
 
@@ -23,7 +42,9 @@ public partial class HdlObject
     /// <summary>Discover HDL package scopes (not .NET/NuGet packages).</summary>
     public static ObjectDiscovery Packages() => DiscoverGlobal(4);
 
+    /// <summary>Discover HDL objects reported by the backend as drivers of this object.</summary>
     public ObjectDiscovery Drivers() => Discover(Runtime, Handle, 2);
+    /// <summary>Discover HDL objects reported by the backend as loads of this object.</summary>
     public ObjectDiscovery Loads() => Discover(Runtime, Handle, 3);
 
     static ObjectDiscovery DiscoverGlobal(int kind)

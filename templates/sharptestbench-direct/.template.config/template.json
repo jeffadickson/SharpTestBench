@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "SharpTestBench",
+  "classifications": [ "Hardware", "HDL", "Verification", "Testing" ],
+  "identity": "SharpTestBench.DirectTestbench",
+  "name": "SharpTestBench Direct HDL Testbench (Verilator / VeloSim / MTP)",
+  "shortName": "sharptestbench",
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "sourceName": "MyHdlBench",
+  "preferNameDirectory": true
+}

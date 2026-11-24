@@ -43,8 +43,8 @@ internal static class DiffSimCommand
             rightVcd = Path.GetFullPath(options.Require("--right"), context.Root);
         }
 
-        var leftWave = VcdParser.ParseFile(leftVcd);
-        var rightWave = VcdParser.ParseFile(rightVcd);
+        var leftWave = WaveReader.ParseFile(leftVcd);
+        var rightWave = WaveReader.ParseFile(rightVcd);
         var report = VcdParser.Compare(leftVcd, leftWave, rightVcd, rightWave);
 
         if (output is not null)

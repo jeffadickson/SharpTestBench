@@ -2,6 +2,43 @@
 
 Read this file at the start of every new chat, Codex session, or VS Code agent session. Before EVERY commit, update this file with the actual current work, validation, remaining tasks and delivery state. Commit the updated prompt with the work. Do not merely change a timestamp or copy old results as fresh validation.
 
+## Complete Cocotb/Python Elimination, Flagship Verification Pillars, Verilator & VeloSim Direct Backends, API XMLDoc Cleanup, and StrictDoc Update (2026-11-22)
+
+Base commit on `main`: `68fecdb` (4 `.NET 11` audit follow-ups + 9 innovation features).
+This uncommitted change set eliminates all `cocotb` and Python runtime/build dependencies, implements all flagship verification pillars, clears the entire 445-member XMLDoc debt to 0, and updates StrictDoc (`docs/requirements/flagship.sdoc`, `STB-FLG-001`..`STB-FLG-018`):
+- **Complete Cocotb & Python Elimination (`STB-FLG-018`)**:
+  - Deleted `third_party/` (`cocotb-source.tar.gz`, `COCOTB-LICENSE`, `UPSTREAM.json`), `native/upstream/`, `tools/SharpTestBench.Tools/CocotbAdapter.cs`, `PrepareUpstreamCommand.cs`, and `OracleFixturesCommand.cs`.
+  - Replaced with a pure MIT standalone C++20 IEEE 1800 VPI backend (`native/gpi_abi.h`, `native/vpi_user.h`, `native/stb_vpi.cpp` -> `build/libsharptestbench_vpi.so` implementing all 37 `gpi_*` symbols + `vlog_startup_routines` bootstrap), updated `native/abi.cpp` to bind `libsharptestbench_vpi`, and rewrote `src/SharpTestBench/NineState.cs` using pure MIT IEEE Std 1164 algebraic rules.
+  - Replaced Python `cocotb_tools.runner` and adapter probing with pure-C# `NativeSimulatorAdapter.cs` and direct C++20 `verilator --cc --exe --build --vpi` invocation (`VerilatorBuildCommand.cs`).
+  - Updated `src/SharpTestBench/SharpTestBench.csproj` and `PackageCommand.cs` to pure `MIT` licensing (removing all `third_party/*` and `native/upstream/*` pack assets), updated `.github/workflows/ci.yml`, `.github/workflows/windows-arm64.yml`, `README.md`, `CONTRIBUTING.md`, `docs/ALPHA.md`, and added end-to-end C++20 VPI verification in `tests/native/test_standalone_vpi.cpp`.
+- **Complete API XMLDoc Cleanup (`STB-FLG-017`)**: Documented all 445 previously undocumented public APIs across all 22 files in `src/SharpTestBench/`, cleared `docs/api/csharp-undocumented.txt` to empty, removed `CS1591` from `WarningsNotAsErrors` in `src/Directory.Build.props` (now a hard compile error), and expanded `ValidationCommands.Documentation` to gate all 4 shipped libraries (`SharpTestBench`, `SharpTestBench.Generators`, `SharpTestBench.Protocols`, `SharpTestBench.TestingPlatform`).
+- **Pillar 1 — Direct Verilator & VeloSim Backends (Zero-GPI / Zero-Python)**:
+  - `native/direct/direct_core.hpp`, `native/direct/verilator_direct.hpp`, `native/direct/velosim_direct.hpp` (targeting `jeffadickson/VeloSim` `vsrtl::Model` + `VSCP` checkpoints and Verilator `V<Top>` + `VerilatedFstC` + `VerilatedSave`/`VerilatedRestore`), packed in `SharpTestBench.csproj`.
+  - `src/SharpTestBench/DirectSimulation.cs` (`IDirectSimModel`, `DirectPort<W>`, `DirectSimSession`, `DirectSimStateBackend`, multi-core `RunParallelAsync`).
+  - `tools/SharpTestBench.Tools/DirectCodegenCommand.cs` (`direct-codegen`) and `DirectBenchmarkCommand.cs` (`direct-benchmark`).
+- **Pillar 2 — Native `Microsoft.Testing.Platform` (`dotnet test`) Adapter + RTL Port Source Generator + Templates**:
+  - `src/SharpTestBench.TestingPlatform/` (`SharpTestBenchTestFramework`, `[DirectSimTest]`, `SharpTestBenchTestingExtensions`) + runnable MTP suite `tests/SharpTestBench.TestingPlatform.Tests/`.
+  - `src/SharpTestBench.Generators/RtlPortGenerator.cs` (`STBGEN003`) parsing `.sv`, `.v`, `.vhd`, `.vhdl` `<AdditionalFiles>` into typed `<Module>Dut` handles and `DirectSimSession` binders.
+  - `templates/sharptestbench-direct/` (`dotnet new sharptestbench`) and `docs/MIGRATING_FROM_COCOTB.md`.
+- **Pillar 3 — Extended Protocol VIPs, FST Codec, Constraint Solver, NativeAOT DPI-C & Parallel RTL Fuzzer**:
+  - `src/SharpTestBench.Protocols/`: `Axi4Full.cs` (Full AXI4 + `Axi4ProtocolChecker`), `SerialProtocols.cs` (SPI Modes 0–3, UART 8N1, I2C 7-bit), `TileLinkAndEthernet.cs` (TileLink-UL + Ethernet II CRC-32 FCS), `UvmLite.cs` (`TransactionDriver`, `OutOfOrderScoreboard`, `VirtualSequencer`), plus `VirtualProtocolClock` cancellation fix in `PortPins.cs`.
+  - `tools/SharpTestBench.Tools/FstCodec.cs` (pure-C# GTKWave FST codec + unified `.vcd`/`.vcd.gz`/`.fst` `WaveReader` wired into `diff-sim` and `inspect`).
+  - `src/SharpTestBench/ConstraintSolver.cs` (`ConstraintModel`), `DpiBridge.cs` + `native/direct/dpi_bridge.h` + `examples/NativeAotDpiModel/`, and `ParallelFuzzer.cs` (`ParallelRtlFuzzer`).
+- **StrictDoc Update**: Added `docs/requirements/flagship.sdoc` (`STB-FLG-001`..`STB-FLG-018`), updated `docs/requirements/strictdoc_config.py`, `docs/requirements/README.md`, `docs/INNOVATIONS.md`, `docs/README.md`, and `CHANGELOG.md`.
+
+Validation executed in this Linux VM (SDK 11.0.100 + runtime 10.0.15):
+- `dotnet build SharpTestBench.slnx -c Release -p:RestoreLockedMode=true --disable-build-servers -m:2`: PASS (all 39 projects, **0 Warnings, 0 Errors**, `CS1591` enforced as hard error).
+- `native-build` + `native-build-check`: PASS (built `build/libsharptestbench_host.so` + `build/libsharptestbench_vpi.so` with C++20 `-O3 -flto -Werror`; `PASS: 60 unmangled exports`; `ldd` confirms zero `libpython` / zero `libgpi` / zero `cocotb`).
+- `tests/native/test_standalone_vpi.cpp`: `STANDALONE_ZERO_COCOTB_VPI_AND_HOST_OK`; `tests/native/test_direct_backends.cpp`: `DIRECT_VERILATOR_AND_VELOSIM_CPP20_OK`.
+- `SharpTestBench.Tests`: **687/687 passed**; `SharpTestBench.Generators.Tests`: **31/31 passed**; `SharpTestBench.Tools.Tests` (all 9 updated/flagship suites including `LegacyBuildFailureTests`, `ParityFailureCoverageTests`, `FrameOrchestrationTests`, `ParityEnvironmentTests`, `AdapterPathTests`, `CompileParityTests`, `FstAndDirectCodegenTests`, `DiffAndInspectTests`, `DotNet11AuditRegressionTests`): **92/92 passed**.
+- `SharpTestBench.TestingPlatform.Tests`: MTP `--list-tests` discovered 3 tests; MTP execution passed (`2 passed, 1 skipped, 0 failed`).
+- `documentation --managed-only` (all 4 shipped libraries): PASS (`C# XML valid; 0 existing undocumented public members; 0 backlog entries resolved.`).
+- `direct-benchmark --cycles 500000 --workers 4`: PASS (`VerifiedWorkerOutputs: [500000, 500000, 500000, 500000]`).
+- `dotnet publish examples/NativeAotDpiModel/NativeAotDpiModel.csproj -c Release -r linux-x64`: PASS (`stb_dpi_alu_eval` & `stb_dpi_crc32_step` exported; `ldd` shows only `libc`/`libm`, zero `hostfxr`).
+- StrictDoc file-relation audit: **172/172** `File` relations verified present; `docs/evidence` untouched; `git diff --check` clean.
+
+Not executed in this VM: live Verilator/VeloSim/Icarus/GHDL/NVC simulator binaries, PowerShell/Pester checks, and `strictdoc export` HTML generation. Committed locally on `main` (not pushed). Optional follow-up in `jeffadickson/VeloSim` (not attached to this workspace): emit an `IDirectSimModel` shim in `RtlCSharpVpiEmitter.cs`, export a thin C ABI factory in `external_model.h`, and add native FST output alongside `openVcd`/`openVcdGz`.
+
 ## Repository audit, correctness fixes, and .NET 11.0.100 GA adoption (2026-11-20)
 
 Base commit on `main` before this commit: `a592603`. This commit delivers the

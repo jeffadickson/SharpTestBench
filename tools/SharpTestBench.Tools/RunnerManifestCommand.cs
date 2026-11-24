@@ -22,7 +22,7 @@ internal static class RunnerManifestCommand
     }
     public static Dictionary<string, object> InstalledAdapter(ToolContext context)
     {
-        var adapter = CocotbAdapter.Inspect(context); var entry = adapter.NativeEntry();
+        var adapter = NativeSimulatorAdapter.Inspect(context); var entry = adapter.NativeEntry();
         return new() { ["bootstrap"] = adapter.Bootstrap, ["library"] = entry.Library, ["entryPoint"] = entry.Entry, ["implementation"] = adapter.Implementation ?? throw new InvalidDataException("Missing GPI implementation"), ["dotnetRoot"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "/usr/share/dotnet" };
     }
     public static Dictionary<string, object> Make(string root, string fixture, ulong seed, IReadOnlyDictionary<string, object> adapter, string outputDirectory)

@@ -1,31 +1,48 @@
 using System.Collections.Concurrent;
 
 namespace SharpTestBench;
+/// <summary>Current callback phase within a simulation time step.</summary>
 public enum SimPhase
 {
+    /// <summary>Start of a time step or timer callback before value changes settle.</summary>
     Beginning,
+    /// <summary>Value-change (edge) callback phase.</summary>
     ValueChange,
+    /// <summary>Read-write synchronization phase where deferred deposits are applied.</summary>
     ReadWrite,
+    /// <summary>Read-only synchronization phase where writes are forbidden.</summary>
     ReadOnly
 }
 
+/// <summary>Scheduling and hold semantics for writing an HDL signal.</summary>
 public enum WriteAction
 {
+    /// <summary>Deferred deposit applied in the current time step's ReadWrite phase.</summary>
     Deposit = 0,
+    /// <summary>Forces the signal to a value until explicitly released.</summary>
     Force = 1,
+    /// <summary>Releases a previously forced signal.</summary>
     Release = 2,
+    /// <summary>Applies the write immediately without waiting for ReadWrite.</summary>
     Immediate = 3
 }
 
 /// <summary>Kind of native simulator callback dispatched by the runtime.</summary>
 public enum CallbackKind
 {
+    /// <summary>Start-of-simulation callback.</summary>
     Start,
+    /// <summary>End-of-simulation callback.</summary>
     End,
+    /// <summary>Timed delay callback.</summary>
     Timer,
+    /// <summary>Signal value-change callback.</summary>
     Edge,
+    /// <summary>Read-write synchronization callback.</summary>
     ReadWrite,
+    /// <summary>Read-only synchronization callback.</summary>
     ReadOnly,
+    /// <summary>Next simulation time-step callback.</summary>
     NextStep
 }
 
@@ -35,6 +52,7 @@ public enum CallbackKind
 /// <param name="Trigger">Original native trigger object, or null for an internal runtime callback.</param>
 public readonly record struct SimulatorCallbackInfo(CallbackKind Kind, ulong Time, Trigger? Trigger);
 
+/// <summary>Single-threaded bridge runtime coordinating native simulator callbacks, writes, and continuations.</summary>
 public sealed class SimRuntime
 {
     internal static SimRuntime? Active;
@@ -82,6 +100,7 @@ public sealed class SimRuntime
     long nextId;
     bool draining;
     Registration? writeCallback;
+    /// <summary>Current simulation callback phase.</summary>
     public SimPhase Phase { get; private set; } = SimPhase.Beginning;
     SimulatorCallbackInfo? lastSimulatorCallback;
 
@@ -96,6 +115,7 @@ public sealed class SimRuntime
     }
 
     string? simulator;
+    /// <summary>Simulator product name reported by the native GPI backend.</summary>
     public string Simulator
     {
         get
@@ -106,15 +126,21 @@ public sealed class SimRuntime
     }
 
     SimulatorCapabilities? capabilities;
+    /// <summary>Conservative capability policy for the active simulator and native ABI.</summary>
     public SimulatorCapabilities Capabilities
     {
         get { CheckThread(); return capabilities ??= SimulatorCapabilities.Describe(Simulator, NativeFeatures); }
     }
+    /// <summary>True when four-state writes are supported by the active simulator.</summary>
     public bool SupportsFourState => Capabilities[SimulatorFeature.FourStateWrites].IsSupported;
+    /// <summary>True when force and release operations are supported by the active simulator.</summary>
     public bool SupportsForceRelease => Capabilities[SimulatorFeature.ForceRelease].IsSupported;
+    /// <summary>True when nine-state VHDL writes are supported by the active simulator.</summary>
     public bool SupportsNineState => Capabilities[SimulatorFeature.NineStateWrites].IsSupported;
+    /// <summary>Count of active native callback registrations (excluding end-of-sim) and owned native resources.</summary>
     public int PendingCallbacks => registrations.Values.Count(r => r.Kind != CallbackKind.End) + nativeResources.Count;
 
+    /// <summary>Simulator time precision as a base-10 exponent (for example, -9 for nanoseconds).</summary>
     public int Precision
     {
         get
@@ -125,11 +151,13 @@ public sealed class SimRuntime
         }
     }
 
+    /// <summary>Optional handler invoked on unhandled runtime errors instead of terminating the simulator immediately.</summary>
     public Action<Exception>? FatalError { get; set; }
 
     readonly AsyncLocal<CancellationToken> cancellationScope = new();
     internal CancellationToken DefaultCancellation { get => cancellationScope.Value; set => cancellationScope.Value = value; }
 
+    /// <summary>Initializes the single process-wide simulator runtime and verifies the native ABI.</summary>
     public SimRuntime()
     {
         if (Active != null)
@@ -143,6 +171,7 @@ public sealed class SimRuntime
 
     internal bool IsSimulatorThread => Environment.CurrentManagedThreadId == owner;
 
+    /// <summary>Verifies that the caller is executing on the owning simulator thread.</summary>
     public void CheckThread()
     {
         if (!IsSimulatorThread)
@@ -156,6 +185,7 @@ public sealed class SimRuntime
             throw new InvalidOperationException("Writes are forbidden in ReadOnly");
     }
 
+    /// <summary>Current simulation time in simulator steps.</summary>
     public ulong Now
     {
         get
@@ -166,6 +196,7 @@ public sealed class SimRuntime
         }
     }
 
+    /// <summary>Converts a positive physical duration into an integral count of simulator steps.</summary>
     public ulong Steps(decimal value, TimeUnit unit = TimeUnit.Nanoseconds, TimeRounding rounding = TimeRounding.Error)
         => ConvertSteps(value, unit, rounding, false);
 
@@ -377,6 +408,7 @@ public sealed class SimRuntime
         writeCallback = null;
     }
 
+    /// <summary>Releases owned native resources and requests simulator termination.</summary>
     public void Finish()
     {
         CheckThread();
@@ -425,21 +457,34 @@ public sealed class SimRuntime
     }
 }
 
+/// <summary>Unit of simulation time expressed as a base-10 exponent or raw simulator steps.</summary>
 public enum TimeUnit
 {
+    /// <summary>Raw simulator precision steps.</summary>
     Step = 100,
+    /// <summary>Seconds (10^0 s).</summary>
     Seconds = 0,
+    /// <summary>Milliseconds (10^-3 s).</summary>
     Milliseconds = -3,
+    /// <summary>Microseconds (10^-6 s).</summary>
     Microseconds = -6,
+    /// <summary>Nanoseconds (10^-9 s).</summary>
     Nanoseconds = -9,
+    /// <summary>Picoseconds (10^-12 s).</summary>
     Picoseconds = -12,
+    /// <summary>Femtoseconds (10^-15 s).</summary>
     Femtoseconds = -15
 }
 
+/// <summary>Rounding policy when converting a physical duration to simulator steps.</summary>
 public enum TimeRounding
 {
+    /// <summary>Throws an exception if the converted value is not an exact integer number of steps.</summary>
     Error,
+    /// <summary>Rounds down toward zero.</summary>
     Floor,
+    /// <summary>Rounds up to the next whole step.</summary>
     Ceiling,
+    /// <summary>Rounds to the nearest step using ties-to-even.</summary>
     Nearest
 }

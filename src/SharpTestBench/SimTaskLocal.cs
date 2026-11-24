@@ -13,12 +13,16 @@ public sealed class SimTaskLocal<T>
         }
     }
 
+    /// <summary>Gets or sets the value associated with this key in the current job, returning <see langword="default"/> when unset.</summary>
     public T Value
     {
         get => TryGetValue(out var value) ? value : default!;
         set => Job.Locals[this] = value;
     }
 
+    /// <summary>Attempts to retrieve the value associated with this key in the current job.</summary>
+    /// <param name="value">When this method returns <see langword="true"/>, the stored value; otherwise, <see langword="default"/>.</param>
+    /// <returns><see langword="true"/> if a value is present for this key in the current job; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out T value)
     {
         if (Job.Locals.TryGetValue(this, out var stored))
@@ -30,5 +34,7 @@ public sealed class SimTaskLocal<T>
         return false;
     }
 
+    /// <summary>Removes any value associated with this key from the current job.</summary>
+    /// <returns><see langword="true"/> if an entry was removed; otherwise, <see langword="false"/>.</returns>
     public bool Clear() => Job.Locals.Remove(this);
 }

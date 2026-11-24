@@ -26,22 +26,18 @@ internal static class BenchmarkCommand
         if (arguments.Length != 0) throw new ArgumentException("benchmark accepts no arguments");
         var environment = new Dictionary<string, string?> { ["DOTNET_TieredCompilation"] = "0" };
         context.Run([.. ToolContext.Self, "run", "--project", "Benchmark", "--label", "benchmark-warm"], environment: environment);
-        var adapter = CocotbAdapter.Inspect(context); var build = context.At("build"); File.Delete(Path.Combine(build, "benchmark.json")); var records = new List<Dictionary<string, object>>();
-        for (var repeat = 0; repeat < 5; repeat++) foreach (var language in repeat % 2 == 0 ? new[] { "python", "csharp" } : ["csharp", "python"])
+        var build = context.At("build"); File.Delete(Path.Combine(build, "benchmark.json")); var records = new List<Dictionary<string, object>>();
+        for (var repeat = 0; repeat < 5; repeat++)
         {
-            CommandResult result; string text;
-            if (language == "csharp") { var label = "benchmark-csharp-" + repeat; result = context.Run([.. ToolContext.Self, "run", "--project", "Benchmark", "--no-build", "--label", label], environment: environment, capture: true, check: false); text = File.ReadAllText(Path.Combine(build, label + "-run.log")); }
-            else
-            {
-                var report = Path.Combine(build, "benchmark-python-" + repeat + ".xml"); File.Delete(report);
-                var pythonEnvironment = new Dictionary<string, string?>(environment) { ["GPI_IMPL"] = adapter.Implementation, ["PYTHONPATH"] = context.At("tests/Benchmark"), ["PYGPI_PYTHON_BIN"] = adapter.Python, ["COCOTB_TOPLEVEL"] = "top", ["COCOTB_TEST_MODULES"] = "python_bench", ["COCOTB_RESULTS_FILE"] = report, ["COCOTB_TRUST_INERTIAL_WRITES"] = null, ["COCOTB_BOOTSTRAP"] = string.Join(Path.PathSeparator, adapter.GpiEntryPoint, adapter.LibPython, adapter.PyGpiEntryPoint) };
-                result = context.Run([Environment.GetEnvironmentVariable("CS_VVP") ?? "vvp", "-m", adapter.Bootstrap, Path.Combine(build, "top.vvp")], directory: build, environment: pythonEnvironment, capture: true, check: false); text = result.Output + result.Error; File.WriteAllText(Path.Combine(build, "benchmark-python-" + repeat + ".log"), text); ReferenceCommand.ValidateReport(report, false);
-            }
+            var label = "benchmark-csharp-" + repeat;
+            var result = context.Run([.. ToolContext.Self, "run", "--project", "Benchmark", "--no-build", "--label", label], environment: environment, capture: true, check: false);
+            var text = File.ReadAllText(Path.Combine(build, label + "-run.log"));
             if (result.ExitCode != 0) throw new InvalidDataException("Benchmark process failed");
-            var row = Parse(text).ToDictionary(pair => pair.Key, pair => (object)pair.Value); row["language"] = language; row["repeat"] = repeat; records.Add(row);
+            var row = Parse(text).ToDictionary(pair => pair.Key, pair => (object)pair.Value); row["language"] = "csharp"; row["repeat"] = repeat; records.Add(row);
         }
         var summary = new Dictionary<string, Dictionary<string, double>>();
-        foreach (var metric in new[] { "timer", "rw32" }) { var row = new[] { "python", "csharp" }.ToDictionary(language => language, language => PackedBenchmarkCommand.Median(records.Where(sample => (string)sample["language"] == language).Select(sample => (double)sample[metric]))); row["python_over_csharp"] = row["python"] / row["csharp"]; summary[metric] = row; }
+        foreach (var metric in new[] { "timer", "rw32" })
+            summary[metric] = new Dictionary<string, double> { ["csharp"] = PackedBenchmarkCommand.Median(records.Select(sample => (double)sample[metric])) };
         StrictJson.Write(Path.Combine(build, "benchmark.json"), new { records, summary }); Console.WriteLine(JsonSerializer.Serialize(summary));
     }
 }

@@ -53,3 +53,26 @@ Generated code emits strongly typed `readonly record struct` register values wit
 - `ApbMaster<WAddr, WData>` with SETUP/ACCESS phases, `PReady` wait states, and `PSlvErr`
 - `WishboneMaster<WAddr, WData>` with `Ack`/`Err` handling
 - `ProtocolScoreboard<T>` with ordered matching and drain checks
+
+## 10. Direct Verilator & VeloSim Backends (Zero-GPI / Zero-Python)
+
+[`native/direct/direct_core.hpp`](../native/direct/direct_core.hpp), [`native/direct/verilator_direct.hpp`](../native/direct/verilator_direct.hpp), [`native/direct/velosim_direct.hpp`](../native/direct/velosim_direct.hpp), and [`DirectSimulation.cs`](../src/SharpTestBench/DirectSimulation.cs) eliminate VPI/GPI and Python overhead on Verilator and `jeffadickson/VeloSim`:
+
+- **Direct Verilator C++20**: binds top-level scalar ports (`CData`/`SData`/`IData`/`QData`) directly to `V<Top>` pointers, invokes `eval()` directly, supports `VerilatedFstC` trace dumping, native clock-paced stream bursts, and `VerilatedSave`/`VerilatedRestore` binary checkpoints.
+- **Direct VeloSim C++20 & Managed In-Process**: adapts VeloSim's `vsrtl::Model` (preserving 4-state `v/x/z` words, `force`/`release`, `dumpVcd`, and `VSCP` binary checkpoints) AND provides `IDirectSimModel` / `DirectSimSession` for VeloSim's 100% managed C# models with **multi-core parallel execution** (`DirectSimSession.RunParallelAsync`) and zero shared global state.
+- **`direct-codegen` CLI** ([`DirectCodegenCommand.cs`](../tools/SharpTestBench.Tools/DirectCodegenCommand.cs)): emits ready-to-compile C++20 harnesses for `--backend verilator` (`--trace-fst`) and `--backend velosim`.
+
+## 11. Native `Microsoft.Testing.Platform` (`dotnet test`) Adapter & RTL Port Source Generator
+
+- [`SharpTestBench.TestingPlatform`](../src/SharpTestBench.TestingPlatform/SharpTestBenchTestFramework.cs) implements `ITestFramework` and `IDataProducer` for `Microsoft.Testing.Platform`, enabling native `dotnet test` and Visual Studio / Rider / VS Code Test Explorer discovery (`--list-tests`), filtering, deterministic per-test seeding, skip reporting, timing telemetry, and parallel execution of `[DirectSimTest]` methods.
+- [`RtlPortGenerator`](../src/SharpTestBench.Generators/RtlPortGenerator.cs) (`STBGEN003`) parses Verilog (`.v`), SystemVerilog (`.sv`), and VHDL (`.vhd`/`.vhdl`) `<AdditionalFiles>` directly during C# compilation to emit compile-time width-checked `<Module>Dut` handles, parameter constants, port schemas, and `DirectSimSession` binders.
+
+## 12. Full AXI4 VIP, Pure-C# FST Waveform Codec & Relational Bit-Vector Constraint Solver
+
+- **Full AXI4 VIP** ([`Axi4Full.cs`](../src/SharpTestBench.Protocols/Axi4Full.cs)): compile-time width-checked 5-channel `Axi4Bus`, `Axi4Master`, sparse byte-addressed `Axi4SlaveMemory`, and `Axi4ProtocolChecker` supporting `FIXED`/`INCR`/`WRAP` bursts up to 256 beats, narrow/unaligned byte strobes, transaction ID propagation, and 4KB boundary / `WRAP` legality checks.
+- **Native FST Waveform Support** ([`FstCodec.cs`](../tools/SharpTestBench.Tools/FstCodec.cs)): pure-C# GTKWave FST binary reader/writer + unified `WaveReader` supporting `.vcd`, `.vcd.gz` (VeloSim `openVcdGz`), and `.fst` across both `diff-sim` (including cross-format `.vcd` vs `.fst` X-optimism detection) and `inspect`.
+- **Relational Bit-Vector Constraint Solver** ([`ConstraintSolver.cs`](../src/SharpTestBench/ConstraintSolver.cs)): deterministic interval-propagation + backtracking solver supporting alignment, modulo, bitmasks, finite allowlists, non-overflowing linear sum bounds (`offset + bytes <= 4096`), `AllDifferent`, implications, weighted distributions, soft preferences, and `UnsatisfiableConstraintException`.
+
+## 13. StrictDoc Requirements Traceability
+
+Stable requirements `STB-FLG-001` through `STB-FLG-012` linking all flagship and innovation implementations to their test suites live in [`docs/requirements/flagship.sdoc`](../docs/requirements/flagship.sdoc) and are registered in [`docs/requirements/strictdoc_config.py`](../docs/requirements/strictdoc_config.py).

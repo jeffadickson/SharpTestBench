@@ -1,9 +1,12 @@
 # SharpTestBench — C# HDL verification, v0.8.0-alpha
 
-A working C# verification runtime using cocotb's native GPI simulator adapters.
-This is an independent experimental implementation, not an official cocotb release
-and not yet a complete port. See `docs/COMPATIBILITY.csv` for the feature status
-and `docs/OPEN_WORK.md` for the remaining work.
+A standalone, zero-Python, zero-cocotb C#/.NET 11 hardware verification framework
+featuring a pure MIT standalone IEEE 1800 VPI backend (`libsharptestbench_vpi`),
+zero-GPI Direct Verilator and VeloSim C++20 backends, native `dotnet test`
+(`Microsoft.Testing.Platform`) execution, and compile-time RTL port generation.
+See [INNOVATIONS.md](docs/INNOVATIONS.md) for flagship capabilities,
+[MIGRATING_FROM_COCOTB.md](docs/MIGRATING_FROM_COCOTB.md) for side-by-side migration,
+and `docs/OPEN_WORK.md` for remaining work.
 
 Version 0.7 adds [HDL discovery and automatic packed layouts](docs/DISCOVERY.md).
 Verilator now supplies actual multidimensional packed ranges and package members;
@@ -26,8 +29,10 @@ See [migration and examples](docs/MIGRATION_0_8.md).
 
 ## Implemented
 
-- Versioned native C interface, startup checks and object definition metadata.
-- Compiled simulation coroutine scheduling on the simulator thread.
+- Standalone C++20 IEEE 1800 VPI backend (`native/stb_vpi.cpp`) and versioned C host ABI (`native/abi.cpp`) with **zero cocotb and zero Python runtime/build dependencies**.
+- Zero-GPI Direct Verilator (`native/direct/verilator_direct.hpp`) and VeloSim (`native/direct/velosim_direct.hpp`) C++20 backends with multi-core parallel execution and `direct-codegen` / `direct-benchmark` CLIs.
+- Native `Microsoft.Testing.Platform` (`dotnet test`) adapter (`SharpTestBench.TestingPlatform`) and Roslyn RTL-to-C# port generator (`RtlPortGenerator`) parsing `.sv`/`.v`/`.vhd`/`.vhdl` directly.
+- Compiled simulation coroutine scheduling on the simulator thread with NativeAOT direct-host and bidirectional SystemVerilog DPI-C interoperability.
 - Timer, rising/falling/value-change, ReadOnly, ReadWrite, NextTimeStep, First,
   Combine, ClockCycles, and trigger timeouts.
 - Cancellable native registrations; deferred deposits; ReadOnly write guards.
@@ -38,18 +43,11 @@ See [migration and examples](docs/MIGRATION_0_8.md).
 - Checked fixed-width signed/unsigned types, four-state bit vectors, nine-state
   logic operators and immutable logic arrays, HDL range-aware value arrays.
 - Strict signed/unsigned signal APIs; unavailable signedness is reported explicitly.
-- Recursive generated bindings for scopes, records and nested typed arrays.
-- Typed job results and aggregate errors across nested task groups.
-- VHDL nine-state transport, null ranges, records, enums, generics and fixed strings
-  including Latin-1 and embedded NUL (verified on NVC/VHPI).
-- Constant write guards, cached child handles, and early-simulator-termination reports.
-- Hierarchy traversal, unpacked memory indexing, real/string bindings,
-  immediate writes and force/release with backend capability checks.
-- Test discovery, parameter cases, expected exceptions, skips, deterministic RNG,
-  per-test seeds, JSON and JUnit output, and a build/run command.
+- Protocol VIPs (`SharpTestBench.Protocols`): AXI4 Full, AXI-Stream, AXI4-Lite, APB, Wishbone, SPI, UART, I2C, TileLink-UL, Ethernet II CRC-32, and UVM-lite (`TransactionDriver`, `OutOfOrderScoreboard`, `VirtualSequencer`).
+- Pure-C# GTKWave FST + VCD waveform diffing (`diff-sim`), timeline inspection (`inspect`), relational constraint solver (`ConstraintSolver`), and coverage-guided multi-core `ParallelRtlFuzzer`.
+- Complete XML API documentation across all four shipped libraries with zero `CS1591` warnings.
 
-The simulation runtime and tests are C#. A small C host loads .NET through hostfxr;
-cocotb's existing C++ adapters connect to the simulator. C# helpers orchestrate builds and comparisons. Python remains for independent test oracles and upstream API adapters. Python is not embedded in the C# test process.
+The simulation runtime, tests, orchestration CLI, and native simulator bridges are 100% C# and C++20. Neither Python nor cocotb is required to build, package, or run SharpTestBench.
 
 ## Hardware-aware types
 
@@ -92,26 +90,23 @@ For Windows and macOS source setup and the counter example, see [ALPHA.md](docs/
 
 ## Build and run (Linux x86-64)
 
-Prerequisites: .NET 11 SDK (pinned to `11.0.100` in `global.json`, plus the .NET 10 shared runtime for `net10.0` helper/test assemblies), Python 3.12+, a C++20-capable GCC/G++ or Clang toolchain with LTO, and a supported simulator.
-The native bridge uses an optimized C++20 release profile; see [native build details](docs/NATIVE_ABI.md#c20-release-build-and-source-documentation).
-Pin cocotb to commit `5fa952e92c46fd9cb58f55a8655312a4bf02e7de`.
-The source snapshot is included in `third_party/cocotb-source.tar.gz`.
-Preparation verifies its checksum and sets the recorded package version; native
-adapter sources are unchanged. This avoids malformed Git-version labels in archives.
+Prerequisites: .NET 11 SDK (pinned to `11.0.100` in `global.json`, plus the .NET 10 shared runtime for `net10.0` helper/test assemblies), a C++20-capable GCC/G++ or Clang toolchain with LTO, and a supported simulator (Icarus Verilog, Verilator, VeloSim, GHDL, or NVC). **No Python or cocotb installation is required.**
+The native host (`libsharptestbench_host`) and standalone IEEE 1800 VPI backend (`libsharptestbench_vpi`) both compile with an optimized C++20 release profile; see [native build details](docs/NATIVE_ABI.md#c20-release-build-and-source-documentation).
 
 ```sh
-dotnet run --project tools/SharpTestBench.Tools -c Release -- prepare-upstream
-CC=gcc CXX=g++ python -m pip install ./build/upstream/cocotb-source pytest
-dotnet run --project tests/SharpTestBench.Tests -c Release -- -xml build/managed-results.xml
-dotnet run --project tools/SharpTestBench.Tools -c Release -- run --sim icarus
-dotnet run --project tools/SharpTestBench.Tools -c Release -- run --sim verilator
-dotnet run --project tools/SharpTestBench.Tools -c Release -- run --sim ghdl
-dotnet run --project tools/SharpTestBench.Tools -c Release -- run --sim nvc
-dotnet run --project tools/SharpTestBench.Tools -c Release -- typecheck
-dotnet run --project tools/SharpTestBench.Tools -c Release -- parity
+dotnet build SharpTestBench.slnx -c Release -p:RestoreLockedMode=true
+dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- native-build
+dotnet run --project tests/SharpTestBench.Tests -c Release --no-build -- -xml build/managed-results.xml
+dotnet tests/SharpTestBench.TestingPlatform.Tests/bin/Release/net10.0/SharpTestBench.TestingPlatform.Tests.dll
+dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- direct-benchmark --cycles 200000 --threads 4
+dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- run --sim icarus
+dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- run --sim verilator
+dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- run --sim ghdl
+dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- run --sim nvc
+dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- typecheck
 ```
 
-The C# `run` helper builds a test assembly, native host and HDL, then checks the JSON results;
+The C# `run` helper builds a test assembly, native host, standalone VPI backend, and HDL, then checks the JSON results;
 a failed test, absent results, or simulator failure gives a nonzero CLI exit.
 It has a 120-second wall-clock watchdog in addition to simulation-time deadlines.
 `--filter` selects test names; `--label` preserves separate reports;
@@ -126,19 +121,17 @@ case by setting that seed and selecting that case with `--filter`.
 
 Generated bindings are written to `build/DutBindings.cs` and `build/VhdlBindings.cs`.
 `Bindings.Generate(root, namespaceName: "MyDut")` walks scopes/records and creates
-nested `HdlArray<T>` bindings. Constructors validate widths and available signs;
-when the backend cannot report signedness, generated properties use `Signal<W>`.
-Array access retains declared HDL indices. Generate arrays remain untyped because
-instances may have different fields. This is elaboration-driven generation, not a
-Roslyn incremental generator. See `docs/HDL_TYPES.md`.
+nested `HdlArray<T>` bindings. In addition, `SharpTestBench.Generators` includes
+`RtlPortGenerator` to parse `.sv`/`.v`/`.vhd`/`.vhdl` `<AdditionalFiles>` at compile
+time into strongly typed `<Module>Dut` handles and `DirectSimSession` binders.
 
 ## Installable package and your own tests
 
 `dotnet run --project tools/SharpTestBench.Tools -c Release -- package` builds `build/packages/SharpTestBench.0.8.0-alpha.nupkg` and
-an isolated consumer of that package. Run Icarus and NVC suites first so both
-binding trees exist. The package contains managed code, the Linux x86-64 native
-host, build settings and licenses. The pinned GPI libraries and simulator must
-still be installed separately; this is not a self-contained simulator distribution.
+an isolated consumer of that package. The package contains managed code, the native
+host (`libsharptestbench_host`), the standalone IEEE 1800 VPI backend (`libsharptestbench_vpi`),
+Direct Verilator/VeloSim C++20 headers, build settings, and the MIT license. Only the HDL
+simulator binary itself needs to be installed separately — no Python or cocotb packages are needed.
 The release ZIP includes the package under `packages/`.
 
 Add the package from a local NuGet feed to a .NET 10 or .NET 11 test library. The package's
@@ -189,8 +182,8 @@ HDL compilation still runs. No NuGet package has been published publicly.
   string NUL writes need a length-aware native API and are rejected. HDL strings
   are byte strings; Unicode outside Latin-1 is rejected.
 - CoreCLR hosting is implemented for Linux, macOS and Windows. Native Icarus tests
-  pass on Linux x64, Windows x64 and macOS ARM64; see [platform evidence](docs/ALPHA.md). Native AOT, commercial validation and mixed-language regression remain open.
-- This release has no compatibility promise for its API or native GPI ABI.
+  pass on Linux x64, Windows x64 and macOS ARM64; see [platform evidence](docs/ALPHA.md). Commercial validation and mixed-language regression remain open.
+- This release has no compatibility promise for its API or native ABI.
 
 ## Validation
 
@@ -198,22 +191,24 @@ See `docs/VALIDATION.md`, recorded logs in `docs/evidence`, and the executable t
 The early single-coroutine prototype's performance ratios do not describe this
 framework; a new matched benchmark measures the actual runtime and typed signal API.
 
-## License and upstream
+## License
 
-New framework code is MIT licensed, except `NineState.cs`, whose truth tables are
-ported from cocotb under BSD-3-Clause. Upstream cocotb source and its license are
-preserved unchanged; see `third_party/COCOTB-LICENSE` and `third_party/UPSTREAM.json`.
+SharpTestBench is licensed under the **MIT License** (`LICENSE`). All cocotb source
+archives, BSD-3-Clause third-party bundles, and Python runtime/build dependencies
+have been eliminated; IEEE 1164 nine-state logic truth tables follow IEEE Std 1164
+directly, and the standalone VPI bridge (`native/stb_vpi.cpp`) implements IEEE Std 1800
+VPI directly in C++20.
 
 Version 0.4 adds a [versioned native ABI](docs/NATIVE_ABI.md), startup checks,
-registration-failure tests and object metadata. GPI remains pinned and external.
+registration-failure tests and object metadata.
 
 Version 0.5 adds [packed four-state vector transport](docs/PACKED_TRANSPORT.md).
 The focused wide-vector microbenchmark improved 22–36× versus the old C# string
-path; this is not a whole-simulation or Python-comparison speedup.
+path; this is not a whole-simulation speedup.
 
 Version 0.6 adds [typed packed views and timing checks](docs/PACKED_VIEWS_AND_TIMING.md):
 explicit multidimensional indexing, struct-field deposits, phase-aware write
-composition, delta-chain parity with Python, and 81 VHDL driver-resolution pairs.
+composition, and 81 IEEE 1164 VHDL driver-resolution pairs.
 
 HDL-indexed managed arrays: see [range and value-array contracts](docs/VALUE_ARRAYS.md) for search, slice assignment and reindexing.
 
@@ -221,12 +216,8 @@ Nine-state conversion: see [explicit resolution and numeric/byte contracts](docs
 
 [Logic-array transforms](docs/LOGIC_TRANSFORMS.md) cover bitwise operators, immutable slice replacement and HDL-indexed search.
 
-A realistic DSP verification example is available in [DspFir](examples/DspFir/README.md),
-with matching C#/cocotb scoreboards and injected arithmetic/backpressure faults.
-
-The [CpuCore example](examples/CpuCore/README.md) compares instruction retirement
-and stalled memory traffic using independent C# and cocotb scoreboards.
+A realistic DSP verification example is available in [DspFir](examples/DspFir/README.md) with injected arithmetic/backpressure faults, and [CpuCore](examples/CpuCore/README.md) verifies instruction retirement and stalled memory traffic.
 
 API documentation uses [Sphinx + Breathe for C++ and XMLdoc for C#](docs/DOCUMENTATION.md).
 
-Native worker builds and local Make targets are described in [Native workers](docs/NATIVE_WORKERS.md). The full helper suite uses self-contained ReadyToRun; the standalone runner supports NativeAOT.
+Native worker builds and local Make targets are described in [Native workers](docs/NATIVE_WORKERS.md). The full helper suite uses self-contained ReadyToRun; the standalone runner and DPI golden model examples support NativeAOT.

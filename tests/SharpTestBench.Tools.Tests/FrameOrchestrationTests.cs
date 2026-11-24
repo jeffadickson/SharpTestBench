@@ -18,7 +18,7 @@ public sealed class FrameOrchestrationTests
         {
             var repo=ToolContext.FindRoot();
             golden=JsonDocument.Parse(File.ReadAllText(Path.Combine(repo,"tests/Tooling/data/frame_fifo_recorded.json")));
-            foreach(var name in new[]{"native/host.cpp","native/abi.cpp","native/transport.inc","native/clocks.inc","native/abi.h","native/platform.h",
+            foreach(var name in new[]{"native/host.cpp","native/abi.cpp","native/stb_vpi.cpp","native/gpi_abi.h","native/vpi_user.h","native/transport.inc","native/clocks.inc","native/streams.inc","native/checkpoints.inc","native/abi.h","native/platform.h",
                 "tests/Fixtures/verilog-fifo/axis_fifo.v","tests/Fixtures/verilog-fifo/COPYING","tests/Fixtures/verilog-fifo/provenance.json",
                 "tests/Tooling/frame_reference.py","tests/Tooling/fifo_reference.py"})
             { var target=Path.Combine(Root,name);Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(Path.Combine(repo,name),target); }
@@ -32,15 +32,10 @@ public sealed class FrameOrchestrationTests
         {
             if(args.Count>1&&args[1]=="build")return new(Mode=="managed"?7:0,"controlled build","");
             if(args.Contains("--version"))return new(0,"controlled GNU compiler","");
-            if(args.Contains("-DSTB_HOST_BUILD"))
+            if(args.Contains("-DSTB_HOST_BUILD") || args.Any(a => a.EndsWith("stb_vpi.cpp", StringComparison.Ordinal)))
             {
                 if(Mode=="native-build")return new(7,"","controlled native build failure");
-                File.WriteAllText(args[^1],"controlled native host");return new(0,"","");
-            }
-            if(args.Count>1&&args[1]=="-c")
-            {
-                var adapter=Path.Combine(Root,"build/adapter");
-                return new(0,JsonSerializer.Serialize(new CocotbAdapter("controlled","python",adapter,Path.Combine(adapter,"boot"),Path.Combine(adapter,"gpi")+",entry",Path.Combine(adapter,"impl")+":entry",null,null)),"");
+                File.WriteAllText(args[^1],"controlled native binary");return new(0,"","");
             }
             if(args.Count>1&&args[1].EndsWith("frame_reference.py",StringComparison.Ordinal))
             {

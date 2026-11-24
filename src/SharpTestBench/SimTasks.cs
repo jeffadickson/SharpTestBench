@@ -20,6 +20,9 @@ public static partial class SimTasks
     /// <summary>Wait for the first task, propagating its error or cancellation.
     /// Already-complete ties select the first task in input order. Losers keep running.</summary>
     public static Task<Task> First(params Task[] tasks) => First(null, tasks);
+
+    /// <summary>Wait for the first task with optional cancellation, propagating its error or cancellation.
+    /// Already-complete ties select the first task in input order. Losers keep running.</summary>
     public static async Task<Task> First(CancellationToken? cancellation, params Task[] tasks)
     {
         var token = Token(cancellation);
@@ -31,6 +34,8 @@ public static partial class SimTasks
 
     /// <summary>Wait for all tasks. All must settle before errors propagate.</summary>
     public static Task Combine(params Task[] tasks) => Combine(null, tasks);
+
+    /// <summary>Wait for all tasks with optional cancellation. All must settle before errors propagate.</summary>
     public static async Task Combine(CancellationToken? cancellation, params Task[] tasks)
     {
         var token = Token(cancellation);
@@ -74,6 +79,8 @@ public static partial class SimTasks
         }
     }
 
+    /// <summary>Apply a simulation-time deadline to a value-returning wait; the task remains caller-owned.
+    /// A task already complete when the deadline is observed wins the tie.</summary>
     public static async Task<T> WithTimeout<T>(Task<T> task, ulong steps, CancellationToken? cancellation = null)
     {
         await WithTimeout((Task)task, steps, cancellation);

@@ -98,13 +98,13 @@ internal static class NativeChecks
     }
     public static void Arm64(ToolContext context)
     {
-        var adapter = CocotbAdapter.Inspect(context); var entry = adapter.NativeEntry();
+        var adapter = NativeSimulatorAdapter.Inspect(context); var entry = adapter.NativeEntry();
         var implementation = adapter.Implementation ?? throw new InvalidDataException("Missing native implementation");
         int index = implementation.LastIndexOf(':'); if (index <= 0) throw new InvalidDataException("Invalid native implementation entry point");
         var sdk = NativeBuildCommand.SdkRoot();
-        var paths = new List<string> { adapter.Python, Path.Combine(sdk, "dotnet.exe"), NativeBuildCommand.Executable("vvp"), Path.Combine(Environment.GetEnvironmentVariable("STB_IVL_ROOT") ?? throw new InvalidOperationException("Missing STB_IVL_ROOT"), "ivl.exe"), context.At("build/sharptestbench_host.dll"), entry.Library, implementation[..index], adapter.Bootstrap };
+        var paths = new List<string> { Path.Combine(sdk, "dotnet.exe"), NativeBuildCommand.Executable("vvp"), Path.Combine(Environment.GetEnvironmentVariable("STB_IVL_ROOT") ?? throw new InvalidOperationException("Missing STB_IVL_ROOT"), "ivl.exe"), context.At("build/sharptestbench_host.dll"), entry.Library, implementation[..index], adapter.Bootstrap };
         paths.AddRange(Directory.EnumerateFiles(Path.Combine(sdk, "host/fxr"), "hostfxr.dll", SearchOption.AllDirectories));
-        var report = paths.ToDictionary(path => path, path => "0x" + PeMachine(path).ToString("x", System.Globalization.CultureInfo.InvariantCulture));
+        var report = paths.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(path => path, path => "0x" + PeMachine(path).ToString("x", System.Globalization.CultureInfo.InvariantCulture));
         if (report.Values.Any(value => value != "0xaa64")) throw new InvalidDataException("Expected ARM64 PE machine 0xaa64 throughout: " + JsonSerializer.Serialize(report));
         StrictJson.Write(context.At("build/windows-arm64-binaries.json"), report); Console.WriteLine("ARM64_PE_PASS " + report.Count + " native components");
     }
@@ -120,7 +120,7 @@ internal static class NativeChecks
         Check("C++20 compiler", () => NativeBuildCommand.Executable(Environment.GetEnvironmentVariable("CXX") ?? (OperatingSystem.IsMacOS() ? "clang++" : "g++")));
         Check("Icarus compiler", () => NativeBuildCommand.Executable(Environment.GetEnvironmentVariable("CS_IVERILOG") ?? "iverilog"));
         Check("Icarus runtime", () => NativeBuildCommand.Executable(Environment.GetEnvironmentVariable("CS_VVP") ?? "vvp"));
-        Check("native adapters", () => { var adapter = CocotbAdapter.Inspect(context); var entry = adapter.NativeEntry(); if (!File.Exists(entry.Library) || !File.Exists(adapter.Bootstrap)) throw new FileNotFoundException("Missing native adapter"); return adapter.GpiEntryPoint!; });
+        Check("standalone native VPI adapter", () => { var adapter = NativeSimulatorAdapter.Inspect(context); var entry = adapter.NativeEntry(); if (!File.Exists(entry.Library) || !File.Exists(adapter.Bootstrap)) throw new FileNotFoundException("Missing standalone native VPI adapter"); return adapter.GpiEntryPoint!; });
         Console.WriteLine(JsonSerializer.Serialize(new { platform = RuntimeInformation.OSDescription, architecture = RuntimeInformation.ProcessArchitecture.ToString(), checks }));
         if (!ok) throw new InvalidDataException("Prerequisite checks failed");
     }

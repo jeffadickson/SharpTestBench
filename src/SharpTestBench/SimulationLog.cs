@@ -1,7 +1,18 @@
 using System.Text.Json;
 
 namespace SharpTestBench;
-public enum SimLogLevel { Debug, Info, Warning, Error }
+/// <summary>Severity level for structured simulation log entries.</summary>
+public enum SimLogLevel
+{
+    /// <summary>Detailed diagnostic information.</summary>
+    Debug,
+    /// <summary>General informational events.</summary>
+    Info,
+    /// <summary>Potentially problematic conditions that do not fail the run.</summary>
+    Warning,
+    /// <summary>Error conditions and failures.</summary>
+    Error
+}
 
 internal static class SimulationLog
 {

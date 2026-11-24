@@ -106,7 +106,6 @@ internal static class TestApiCommand
             if (new FileInfo(path).Length > maximum) throw new InvalidDataException("Coverage exceeds size limit"); return CoverageCommand.Validate(path, Value(1, "expected").EnumerateArray().Select(value => value.GetString()!).ToArray());
         }
         if (module == "windows_arm64_check") return NativeChecks.PeMachine(Text(0, "path"));
-        if (module == "prepare_upstream") return PrepareUpstreamCommand.ConfigureNativeBuild(Text(0, "source"));
         if (module == "icarus_layouts") return IcarusLayoutsCommand.TargetFlags(Text(0, "platform"), Text(1, "compiler"));
         if (module == "release_bundle") return name switch { "assemble" => ReleaseCommands.Assemble(Text(0, "artifacts"), Text(1, "output"), Text(2, "revision")), "constants" => ReleaseCommands.Rids, _ => throw new ArgumentException("Unknown release contract") };
         throw new ArgumentException("Unknown managed test API");

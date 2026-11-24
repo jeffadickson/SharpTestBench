@@ -13,7 +13,7 @@ internal static class ParityCiCommand
     {
         var command=ParityLegacyCommand.Build(manifest,work,seed,exact);
         var config=ParityLegacyCommand.Read(manifest);
-        ParityLegacyCommand.ValidateAdapter(config,work,CocotbAdapter.Inspect(context));
+        ParityLegacyCommand.ValidateAdapter(config,work,NativeSimulatorAdapter.Inspect(context));
         var leftEnvironment = new Dictionary<string, string?>(environment); var rightEnvironment = new Dictionary<string, string?>(environment);
         leftEnvironment["CS_DOTNET_ROOT"]=Path.GetFullPath(config.DotnetRoot,work);
         foreach (var key in new[] { "CS_TEST_FILTER","CS_TEST_NAMES","CS_TEST_STAGES","CS_LIST_TESTS","CS_STAGE_FAILURE_POLICY" }) { leftEnvironment[key]=null;rightEnvironment[key]=null; }

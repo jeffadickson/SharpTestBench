@@ -3,11 +3,16 @@ namespace SharpTestBench;
 public sealed class PackedLayout
 {
     readonly HdlRange[] dimensions;
+    /// <summary>Packed dimensions ordered from outermost to innermost.</summary>
     public IReadOnlyList<HdlRange> Dimensions { get; }
+    /// <summary>Bit width of each packed element.</summary>
     public int ElementBits { get; }
+    /// <summary>Total number of elements across all packed dimensions.</summary>
     public int ElementCount { get; }
+    /// <summary>Total bit width of the packed layout.</summary>
     public int TotalBits { get; }
 
+    /// <summary>Create a packed layout from an element bit width and one or more HDL dimensions.</summary>
     public PackedLayout(int elementBits, params HdlRange[] dimensions)
     {
         ArgumentNullException.ThrowIfNull(dimensions);
@@ -30,6 +35,7 @@ public sealed class PackedLayout
             throw new ArgumentOutOfRangeException(nameof(dimensions));
     }
 
+    /// <summary>Compute the least-significant bit offset for the specified HDL dimension indices.</summary>
     public int BitOffset(params int[] indices)
     {
         ArgumentNullException.ThrowIfNull(indices);
@@ -47,6 +53,7 @@ public sealed class PackedField<Total, Field>
     where Total : struct, IWidth where Field : struct, IWidth
 {
     readonly Signal<Total> signal;
+    /// <summary>Zero-based least-significant bit offset of this field within the enclosing signal.</summary>
     public int BitOffset { get; }
 
     internal PackedField(Signal<Total> signal, int lsb)
@@ -58,11 +65,17 @@ public sealed class PackedField<Total, Field>
         BitOffset = lsb;
     }
 
+    /// <summary>Read the field's current four-state logic value.</summary>
     public LogicVector<Field> Read() => signal.Read().Slice<Field>(BitOffset);
+    /// <summary>Read the field's current value as an unsigned integer.</summary>
     public UInt<Field> ReadUInt() => Read().ToUInt();
+    /// <summary>Read the field's current value as a signed two's-complement integer.</summary>
     public SInt<Field> ReadSInt() => Read().ToSInt();
+    /// <summary>Deposit an unsigned integer value into this field.</summary>
     public void Write(UInt<Field> value) => Write(LogicVector<Field>.From(value));
+    /// <summary>Deposit a signed integer value into this field.</summary>
     public void Write(SInt<Field> value) => Write(value.RawBits);
+    /// <summary>Deposit a four-state logic vector into this field, preserving other bits of the enclosing signal.</summary>
     public void Write(LogicVector<Field> value)
     {
         signal.Runtime.CheckWrite();
@@ -78,6 +91,7 @@ public sealed class PackedArray<Total, Element>
     where Total : struct, IWidth where Element : struct, IWidth
 {
     readonly Signal<Total> signal;
+    /// <summary>Packed dimension layout used to index elements of this array.</summary>
     public PackedLayout Layout { get; }
 
     internal PackedArray(Signal<Total> signal, HdlRange[] dimensions)
@@ -88,5 +102,6 @@ public sealed class PackedArray<Total, Element>
             throw new ArgumentException("Packed layout does not match HDL signal width");
     }
 
+    /// <summary>Get a typed field view for the element at the specified HDL indices.</summary>
     public PackedField<Total, Element> this[params int[] indices] => signal.Field<Element>(Layout.BitOffset(indices));
 }

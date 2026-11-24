@@ -1,6 +1,7 @@
 # Documentation
 
-- [Advanced verification features (RDL/IP-XACT codegen, SVA-in-C#, shrinker, native streams, checkpoints, diff-sim, inspect, NativeAOT, protocols)](INNOVATIONS.md)
+- [Advanced verification features (Verilator/VeloSim direct backends, MTP, RTL/RDL codegen, SVA-in-C#, fuzzer, FST, DPI-C, protocols)](INNOVATIONS.md)
+- [Migrating from cocotb to SharpTestBench in 10 minutes](MIGRATING_FROM_COCOTB.md)
 - [Roslyn incremental bindings](GENERATOR.md)
 - [Alpha packages and installed consumers](PACKAGING.md)
 - [Concurrent simulator workspaces](WORKSPACES.md)

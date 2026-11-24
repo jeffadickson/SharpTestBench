@@ -3,6 +3,7 @@
     <Project Path="src/SharpTestBench/SharpTestBench.csproj" />
     <Project Path="src/SharpTestBench.Generators/SharpTestBench.Generators.csproj" />
     <Project Path="src/SharpTestBench.Protocols/SharpTestBench.Protocols.csproj" />
+    <Project Path="src/SharpTestBench.TestingPlatform/SharpTestBench.TestingPlatform.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/SharpTestBench.Runner/SharpTestBench.Runner.csproj" />
@@ -19,6 +20,7 @@
     <Project Path="examples/FrameFifo/FrameFifo.csproj" />
     <Project Path="examples/Lfsr/Lfsr.csproj" />
     <Project Path="examples/NativeAotCounter/NativeAotCounter.csproj" />
+    <Project Path="examples/NativeAotDpiModel/NativeAotDpiModel.csproj" />
     <Project Path="examples/PriorityEncoder/PriorityEncoder.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -38,6 +40,7 @@
     <Project Path="tests/LayoutMetadata/LayoutMetadata.csproj" />
     <Project Path="tests/Benchmark/Benchmark.csproj" />
     <Project Path="tests/SharpTestBench.Generators.Tests/SharpTestBench.Generators.Tests.csproj" />
+    <Project Path="tests/SharpTestBench.TestingPlatform.Tests/SharpTestBench.TestingPlatform.Tests.csproj" />
     <Project Path="tests/Integration/Integration.csproj" />
     <Project Path="tests/SharpTestBench.Tests/SharpTestBench.Tests.csproj" />
     <Project Path="tests/StageIntegration/StageIntegration.csproj" />

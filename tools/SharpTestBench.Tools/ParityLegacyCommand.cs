@@ -45,7 +45,7 @@ internal static class ParityLegacyCommand
         return new Dictionary<string,object>(manifest) { ["iverilog"]=compiler,["vvp"]=simulator };
     }
 
-    internal static void ValidateAdapter(RunManifest config,string work,CocotbAdapter adapter)
+    internal static void ValidateAdapter(RunManifest config,string work,NativeSimulatorAdapter adapter)
     {
         var comparer=OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         bool Same(string left,string right) => comparer.Equals(RunnerManifestCommand.RealPath(Path.GetFullPath(left,work)),RunnerManifestCommand.RealPath(Path.GetFullPath(right,work)));

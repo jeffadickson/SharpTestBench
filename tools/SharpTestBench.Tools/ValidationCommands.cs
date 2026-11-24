@@ -97,17 +97,17 @@ internal static class ValidationCommands
     {
         var missing = new HashSet<string>(StringComparer.Ordinal);
         Directory.CreateDirectory(context.At("build/docs"));
-        foreach (var name in new[] { "SharpTestBench", "SharpTestBench.Generators" })
+        foreach (var name in new[] { "SharpTestBench", "SharpTestBench.Generators", "SharpTestBench.Protocols", "SharpTestBench.TestingPlatform" })
         {
             var result = context.Run([dotnet, "build", context.At("src/" + name), "-c", "Release", "-t:Rebuild", "-m:1", "/nodeReuse:false", "-p:RestoreLockedMode=true"], capture: true, check: false);
             var log = result.Output + result.Error; File.WriteAllText(context.At("build/docs/" + name + ".log"), log);
             Require(result.ExitCode == 0, "Documentation build failed: " + name);
             foreach (Match match in Regex.Matches(log, "warning CS1591: Missing XML comment for publicly visible type or member '([^']+)'")) missing.Add(match.Groups[1].Value);
-            var framework = name == "SharpTestBench" ? "net10.0" : "netstandard2.0";
+            var framework = name == "SharpTestBench.Generators" ? "netstandard2.0" : "net10.0";
             var xml = XDocument.Load(context.At($"src/{name}/bin/Release/{framework}/{name}.xml"));
             Require(xml.Root?.Element("members")?.Elements("member").Any() == true, "Empty API documentation: " + name);
         }
-        var baseline = File.ReadAllLines(context.At("docs/api/csharp-undocumented.txt")).ToHashSet(StringComparer.Ordinal);
+        var baseline = File.ReadAllLines(context.At("docs/api/csharp-undocumented.txt")).Where(l => !string.IsNullOrWhiteSpace(l)).ToHashSet(StringComparer.Ordinal);
         Require(!missing.Except(baseline).Any(), "Add XML comments for new public APIs: " + string.Join(", ", missing.Except(baseline).Order()));
         Console.WriteLine($"C# XML valid; {missing.Count} existing undocumented public members; {baseline.Except(missing).Count()} backlog entries resolved.");
         if (!managedOnly)

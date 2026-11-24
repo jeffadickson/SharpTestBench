@@ -19,10 +19,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-          architecture: arm64
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: arm64
@@ -35,14 +31,13 @@ jobs:
             mingw-w64-clang-aarch64-llvm
             mingw-w64-clang-aarch64-lld
             mingw-w64-clang-aarch64-iverilog
-      - name: Build pinned adapters with ARM64 MSVC import libraries
-        run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci install-adapter
       - name: Select native ARM64 simulator and bridge toolchain
         run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci windows-toolchain --root "${{ steps.msys2.outputs.msys2-location }}" --variant clangarm64
-      - name: Require a native ARM64 Python and .NET runtime
+      - name: Require a native ARM64 .NET runtime
         run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci require-arm64
+      - name: Build standalone ARM64 native host and VPI backend (zero cocotb / zero Python)
+        run: dotnet run --project tools/SharpTestBench.Tools -c Release -- ci install-adapter
       - run: dotnet build SharpTestBench.slnx -c Release -p:RestoreLockedMode=true
-      - run: python -m unittest discover -s tests/Tooling -v
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- managed-tests
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- run --sim icarus --label windows-arm64 --waves build/windows-arm64.vcd
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- native-build-check
@@ -52,7 +47,6 @@ jobs:
         env:
           CS_DOTNET_ROOT: ${{ env.DOTNET_ROOT }}
         run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- ci layouts
-      - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- queue-reference --label windows-arm64
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- wave-check --label windows-arm64
       - run: dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- native-package
       - uses: actions/upload-artifact@v4
@@ -69,5 +63,3 @@ jobs:
             build/icarus-layout-check/**
             build/packages-win-arm64/*.nupkg
             build/package-evidence-win-arm64/**
-            build/upstream/native-profile.json
-            build/upstream/cocotb-source/build/**/CMakeCache.txt

@@ -2,22 +2,38 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 
 namespace SharpTestBench;
+/// <summary>Simulator-reported HDL object category.</summary>
 public enum ObjectKind
 {
+    /// <summary>Unclassified or unrecognized HDL object.</summary>
     Unknown = 0,
+    /// <summary>Unpacked memory array object.</summary>
     Memory = 1,
+    /// <summary>HDL module, entity, or architecture instance.</summary>
     Module = 2,
+    /// <summary>Unpacked HDL array.</summary>
     Array = 6,
+    /// <summary>Enumerated HDL type object.</summary>
     Enum = 7,
+    /// <summary>HDL record or structure object.</summary>
     Structure = 8,
+    /// <summary>Floating-point HDL real object.</summary>
     Real = 9,
+    /// <summary>HDL integer variable or signal.</summary>
     Integer = 10,
+    /// <summary>Variable-length HDL string object.</summary>
     String = 11,
+    /// <summary>Fixed-length HDL string object.</summary>
     FixedString = 12,
+    /// <summary>HDL generate block array.</summary>
     GenerateArray = 13,
+    /// <summary>HDL package scope.</summary>
     Package = 14,
+    /// <summary>Packed vector or packed structure object.</summary>
     Packed = 15,
+    /// <summary>Single-bit logic signal or variable.</summary>
     Logic = 16,
+    /// <summary>Multi-bit logic vector or array.</summary>
     LogicArray = 17
 }
 
@@ -77,6 +93,7 @@ public partial class HdlObject
         }
     }
 
+    /// <summary>Source file path where the HDL object is defined, or null when unavailable.</summary>
     public string? DefinitionFile
     {
         get
@@ -87,6 +104,7 @@ public partial class HdlObject
     }
 
     static string? OptionalText(nint value) => value == 0 ? null : Native.Text(value)is { Length: > 0 } text ? text : null;
+    /// <summary>Simulator-reported kind of this HDL object.</summary>
     public ObjectKind Kind
     {
         get
@@ -96,6 +114,7 @@ public partial class HdlObject
         }
     }
 
+    /// <summary>Obtains a root HDL handle from the active simulator runtime.</summary>
     public static HdlObject Root(string? name = null)
     {
         var r = SimRuntime.Active ?? throw new InvalidOperationException("No runtime");
@@ -103,6 +122,7 @@ public partial class HdlObject
         return new(r, Native.gpi_get_root_handle(name));
     }
 
+    /// <summary>Resolves a named child HDL object under this scope.</summary>
     public HdlObject Child(string name)
     {
         Runtime.CheckThread();
@@ -125,6 +145,7 @@ public partial class HdlObject
         return child;
     }
 
+    /// <summary>Resolves an indexed child HDL object.</summary>
     public HdlObject At(int index)
     {
         Runtime.CheckThread();
@@ -135,6 +156,7 @@ public partial class HdlObject
         return child;
     }
 
+    /// <summary>Enumerates direct child HDL objects under this scope.</summary>
     public IReadOnlyList<HdlObject> Children()
     {
         Runtime.CheckThread();
@@ -159,6 +181,7 @@ public partial class HdlObject
         return result;
     }
 
+    /// <summary>Declared signedness reported by the simulator, or null when metadata is unavailable.</summary>
     public bool? DeclaredSignedness
     {
         get
@@ -173,8 +196,10 @@ public partial class HdlObject
         }
     }
 
+    /// <summary>True if the object is declared signed; throws when the simulator does not expose signedness.</summary>
     public bool IsSigned => DeclaredSignedness ?? throw new NotSupportedException($"Simulator does not expose signedness for {Name}; use Signal<W> with an explicit interpretation");
 
+    /// <summary>True if the simulator marks this HDL object as constant.</summary>
     public bool IsConstant
     {
         get
@@ -184,6 +209,7 @@ public partial class HdlObject
         }
     }
 
+    /// <summary>Declared HDL index range and direction of this object.</summary>
     public HdlRange Range
     {
         get
@@ -196,23 +222,34 @@ public partial class HdlObject
         }
     }
 
+    /// <summary>Wraps this object as a typed HDL array view using the supplied element converter.</summary>
     public HdlArray<T> Array<T>(Func<HdlObject, T> convert) => new(this, convert);
+    /// <summary>Views this object as a 32-bit HDL integer signal.</summary>
     public IntegerSignal Integer() => new(Runtime, Handle);
+    /// <summary>Views this object as a strongly typed enum signal.</summary>
     public EnumSignal<T> Enum<T>()
         where T : struct, Enum => new(this);
+    /// <summary>Views this object as a nine-state fixed-width logic signal.</summary>
     public LogicSignal<W> Logic<W>()
         where W : struct, IWidth => new(this);
+    /// <summary>Views this object as a strict unsigned fixed-width signal.</summary>
     public UnsignedSignal<W> Unsigned<W>()
         where W : struct, IWidth => new(this);
+    /// <summary>Views this object as a strict signed fixed-width signal.</summary>
     public SignedSignal<W> Signed<W>()
         where W : struct, IWidth => new(this);
+    /// <summary>Views this object as a dynamic-width logic or integer signal.</summary>
     public Signal Signal() => new(Runtime, Handle);
+    /// <summary>Views this object as a fixed-width logic or integer signal.</summary>
     public Signal<W> Signal<W>()
         where W : struct, IWidth => new(Runtime, Handle);
+    /// <summary>Views this object as a floating-point HDL real signal.</summary>
     public RealSignal Real() => new(Runtime, Handle);
+    /// <summary>Views this object as an HDL string signal.</summary>
     public StringSignal String() => new(Runtime, Handle);
 }
 
+/// <summary>Untyped or dynamic-width logic, packed, integer, or enum HDL signal.</summary>
 public class Signal : HdlObject
 {
     /// <summary>True when this object uses checked direct VPI vector transport instead of binary text.</summary>
@@ -226,6 +263,7 @@ public class Signal : HdlObject
             UsesDirectPackedTransport = Native.cs_v1_enable_direct(h) == 0;
     }
 
+    /// <summary>Number of bits in this signal.</summary>
     public int Width
     {
         get
@@ -235,16 +273,19 @@ public class Signal : HdlObject
         }
     }
 
+    /// <summary>Reads the current signal value as an uppercase binary or multi-state string.</summary>
     public string ReadBits()
     {
         Runtime.CheckThread();
         return Native.Text(Native.gpi_get_signal_value_binstr(Handle)).ToUpperInvariant();
     }
 
+    /// <summary>Reads the current signal value as a nine-state <see cref="LogicArray"/>.</summary>
     public LogicArray ReadLogic() => Kind == ObjectKind.Logic ? new(ReadBits()) : new(ReadBits(), Range);
     static readonly SearchValues<char> FourStateChars = SearchValues.Create("01XZ");
     static readonly SearchValues<char> UnknownChars = SearchValues.Create("XZ");
 
+    /// <summary>Writes a multi-state bit string to this signal.</summary>
     public void WriteBits(string value, WriteAction action = WriteAction.Deposit)
     {
         Runtime.CheckWrite();
@@ -260,6 +301,7 @@ public class Signal : HdlObject
         Runtime.Write(Handle, () => Native.gpi_set_signal_value_binstr(Handle, normalized, (int)action), action, () => normalized);
     }
 
+    /// <summary>Reads a 1-bit scalar signal as a boolean.</summary>
     public bool ReadBit()
     {
         if (Width != 1)
@@ -267,6 +309,7 @@ public class Signal : HdlObject
         return LogicOps.Parse(ReadBits()[0]).ToBool();
     }
 
+    /// <summary>Writes a boolean value to a 1-bit scalar signal.</summary>
     public void WriteBit(bool value, WriteAction action = WriteAction.Deposit)
     {
         if (Width != 1)
@@ -280,9 +323,11 @@ public class Signal : HdlObject
         else WriteBits(value ? "1" : "0", action);
     }
 
+    /// <summary>Releases a previously forced signal.</summary>
     public void Release() => WriteBits(new string ('0', Width), WriteAction.Release);
 }
 
+/// <summary>Fixed-width HDL signal checked against width <typeparamref name="W"/>.</summary>
 public sealed class Signal<W> : Signal where W : struct, IWidth
 {
     internal Signal(SimRuntime r, nint h) : base(r, h)
@@ -291,12 +336,14 @@ public sealed class Signal<W> : Signal where W : struct, IWidth
             throw new ArgumentException($"HDL signal {Name} is {Width} bits, expected {Width<W>.Bits}");
     }
 
+    /// <summary>Reads the current value as a four-state <see cref="LogicVector{W}"/>.</summary>
     public LogicVector<W> Read()
     {
         Runtime.CheckThread();
         return PackedTransport.Read<W>(Handle);
     }
 
+    /// <summary>Reads the current value as an unsigned <see cref="UInt{W}"/>, throwing if any bit is X or Z.</summary>
     public UInt<W> ReadUInt()
     {
         if (Width<W>.Bits > 64)
@@ -311,7 +358,9 @@ public sealed class Signal<W> : Signal where W : struct, IWidth
         }
     }
 
+    /// <summary>Reads the current value as a signed two's-complement <see cref="SInt{W}"/>, throwing if any bit is X or Z.</summary>
     public SInt<W> ReadSInt() => Read().ToSInt();
+    /// <summary>Writes an unsigned integer value to this signal.</summary>
     public void Write(UInt<W> value, WriteAction action = WriteAction.Deposit)
     {
         if (Width<W>.Bits <= 32)
@@ -323,7 +372,9 @@ public sealed class Signal<W> : Signal where W : struct, IWidth
             Write(LogicVector<W>.From(value), action);
     }
 
+    /// <summary>Writes a signed two's-complement integer value to this signal.</summary>
     public void Write(SInt<W> value, WriteAction action = WriteAction.Deposit) => Write(value.RawBits, action);
+    /// <summary>Writes a four-state logic vector to this signal.</summary>
     public void Write(LogicVector<W> value, WriteAction action = WriteAction.Deposit)
     {
         Runtime.CheckWrite();
@@ -333,11 +384,14 @@ public sealed class Signal<W> : Signal where W : struct, IWidth
         Runtime.Write(Handle, () => PackedTransport.Write(Handle, value, action), action, () => value.ToString());
     }
 
+    /// <summary>Creates a packed bit-field view of width <typeparamref name="F"/> starting at <paramref name="lsb"/>.</summary>
     public PackedField<W, F> Field<F>(int lsb)
         where F : struct, IWidth => new(this, lsb);
+    /// <summary>Creates a packed array view with explicit dimensions and element width <typeparamref name="E"/>.</summary>
     public PackedArray<W, E> Packed<E>(params HdlRange[] dimensions)
         where E : struct, IWidth => new(this, dimensions);
 
+    /// <summary>Creates a packed structure view over this signal using the specified layout.</summary>
     public PackedStruct<W> Struct(PackedStructLayout layout) => new(this, layout);
 
     /// <summary>Automatically index bits using the simulator-visible range.</summary>
@@ -363,9 +417,11 @@ public sealed class Signal<W> : Signal where W : struct, IWidth
             throw new ArgumentException("Element width must match complete innermost dimensions and leave at least one indexing dimension.");
         return new(this, dimensions.Take(rank).ToArray());
     }
+    /// <summary>Forces this signal to the specified four-state value until released.</summary>
     public void Force(LogicVector<W> value) => Write(value, WriteAction.Force);
 }
 
+/// <summary>Floating-point HDL real signal.</summary>
 public sealed class RealSignal : HdlObject
 {
     internal RealSignal(SimRuntime r, nint h) : base(r, h)
@@ -374,15 +430,18 @@ public sealed class RealSignal : HdlObject
             throw new ArgumentException("Expected HDL real");
     }
 
+    /// <summary>Reads the current double-precision value of the signal.</summary>
     public double Read()
     {
         Runtime.CheckThread();
         return Native.gpi_get_signal_value_real(Handle);
     }
 
+    /// <summary>Writes a double-precision value to the signal.</summary>
     public void Write(double value, WriteAction action = WriteAction.Deposit) => Runtime.Write(Handle, () => Native.gpi_set_signal_value_real(Handle, value, (int)action), action);
 }
 
+/// <summary>Latin-1 HDL string or fixed-length string signal.</summary>
 public sealed class StringSignal : HdlObject
 {
     internal StringSignal(SimRuntime r, nint h) : base(r, h)
@@ -391,6 +450,7 @@ public sealed class StringSignal : HdlObject
             throw new ArgumentException("Expected HDL string");
     }
 
+    /// <summary>Reads the current Latin-1 string value of the signal.</summary>
     public string Read()
     {
         Runtime.CheckThread();
@@ -413,6 +473,7 @@ public sealed class StringSignal : HdlObject
         }
     }
 
+    /// <summary>Writes a Latin-1 string value to the signal.</summary>
     public void Write(string value, WriteAction action = WriteAction.Deposit)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -449,6 +510,7 @@ public sealed class StringSignal : HdlObject
 public sealed class UnsignedSignal<W>
     where W : struct, IWidth
 {
+    /// <summary>Underlying fixed-width signal handle.</summary>
     public Signal<W> Raw { get; }
 
     internal UnsignedSignal(HdlObject obj)
@@ -458,7 +520,9 @@ public sealed class UnsignedSignal<W>
             throw new ArgumentException($"{obj.Name} is signed");
     }
 
+    /// <summary>Reads the current unsigned value.</summary>
     public UInt<W> Read() => Raw.ReadUInt();
+    /// <summary>Writes an unsigned value to the signal.</summary>
     public void Write(UInt<W> value, WriteAction action = WriteAction.Deposit) => Raw.Write(value, action);
 }
 
@@ -466,6 +530,7 @@ public sealed class UnsignedSignal<W>
 public sealed class SignedSignal<W>
     where W : struct, IWidth
 {
+    /// <summary>Underlying fixed-width signal handle.</summary>
     public Signal<W> Raw { get; }
 
     internal SignedSignal(HdlObject obj)
@@ -475,6 +540,8 @@ public sealed class SignedSignal<W>
             throw new ArgumentException($"{obj.Name} is unsigned");
     }
 
+    /// <summary>Reads the current signed value.</summary>
     public SInt<W> Read() => Raw.ReadSInt();
+    /// <summary>Writes a signed value to the signal.</summary>
     public void Write(SInt<W> value, WriteAction action = WriteAction.Deposit) => Raw.Write(value, action);
 }

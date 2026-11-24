@@ -1,0 +1,264 @@
+[DOCUMENT]
+TITLE: SharpTestBench flagship verification and direct backend requirements
+UID: STB-FLAGSHIP-SRS
+VERSION: 1
+
+[REQUIREMENT]
+UID: STB-FLG-001
+STATUS: Active
+TITLE: Direct Verilator C++20 backend and harness code generation
+STATEMENT: SharpTestBench shall provide a header-only C++20 direct Verilator backend binding top-level scalar ports directly to V<Top> memory addresses without GPI or Python, supporting direct eval, optional FST trace dumping, native clock-paced stream transfers, and binary checkpoint save/restore hooks, together with a CLI generator producing compilable C++20 harnesses.
+RELATIONS:
+- TYPE: File
+  VALUE: native/direct/direct_core.hpp
+- TYPE: File
+  VALUE: native/direct/verilator_direct.hpp
+- TYPE: File
+  VALUE: tools/SharpTestBench.Tools/DirectCodegenCommand.cs
+- TYPE: File
+  VALUE: tests/native/test_direct_backends.cpp
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tools.Tests/FstAndDirectCodegenTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-002
+STATUS: Active
+TITLE: Direct VeloSim C++20 and managed in-process backend with multi-core parallelism
+STATEMENT: SharpTestBench shall provide both a header-only C++20 direct backend for VeloSim vsrtl::Model (preserving four-state words, force/release, VCD dumping, and VSCP checkpoints) and a managed IDirectSimModel/DirectSimSession runtime capable of executing isolated direct model instances concurrently across CPU cores without shared global simulator state.
+RELATIONS:
+- TYPE: File
+  VALUE: native/direct/velosim_direct.hpp
+- TYPE: File
+  VALUE: src/SharpTestBench/DirectSimulation.cs
+- TYPE: File
+  VALUE: tests/native/test_direct_backends.cpp
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/FlagshipFeatureTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-003
+STATUS: Active
+TITLE: Native Microsoft.Testing.Platform (dotnet test) framework adapter
+STATEMENT: SharpTestBench shall implement an ITestFramework and IDataProducer adapter for Microsoft.Testing.Platform enabling native dotnet test and IDE Test Explorer discovery, filtering, deterministic per-test seeding, skip reporting, timing telemetry, and parallel execution for DirectSimTest methods.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.TestingPlatform/SharpTestBenchTestFramework.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.TestingPlatform.Tests/Program.cs
+
+[REQUIREMENT]
+UID: STB-FLG-004
+STATUS: Active
+TITLE: Direct RTL-to-C# port source generator for Verilog, SystemVerilog, and VHDL
+STATEMENT: An incremental Roslyn source generator shall parse Verilog, SystemVerilog, and VHDL entity port and parameter/generic headers from AdditionalFiles to emit compile-time width-checked C# DUT bindings, signed/unsigned signal properties, port schemas, and DirectSimSession binders, reporting STBGEN003 diagnostics on malformed or duplicate port declarations.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Generators/RtlPortGenerator.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Generators/AnalyzerReleases.Unshipped.md
+- TYPE: File
+  VALUE: tests/SharpTestBench.Generators.Tests/RtlPortGeneratorTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-005
+STATUS: Active
+TITLE: Full AXI4 protocol VIP, sparse memory model, and compliance checker
+STATEMENT: SharpTestBench.Protocols shall provide a compile-time width-checked full AXI4 five-channel bus, master BFM, sparse byte-addressed slave memory model, and protocol checker supporting FIXED, INCR, and WRAP bursts up to 256 beats, narrow/unaligned byte strobes, transaction ID propagation, and 4KB boundary and WRAP legality validation.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Axi4Full.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/PortPins.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/FlagshipFeatureTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-006
+STATUS: Active
+TITLE: Native FST waveform codec and unified cross-format differential and timeline inspection
+STATEMENT: SharpTestBench.Tools shall read and write GTKWave binary FST waveforms in managed C# alongside VCD and gzip-compressed VCD traces, enabling diff-sim cross-format X-optimism/value divergence detection and self-contained offline HTML5 timeline inspection across VCD, VCD.GZ, and FST inputs.
+RELATIONS:
+- TYPE: File
+  VALUE: tools/SharpTestBench.Tools/FstCodec.cs
+- TYPE: File
+  VALUE: tools/SharpTestBench.Tools/VcdParser.cs
+- TYPE: File
+  VALUE: tools/SharpTestBench.Tools/DiffSimCommand.cs
+- TYPE: File
+  VALUE: tools/SharpTestBench.Tools/InspectCommand.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tools.Tests/FstAndDirectCodegenTests.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tools.Tests/DiffAndInspectTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-007
+STATUS: Active
+TITLE: Relational bit-vector constraint solver
+STATEMENT: SharpTestBench shall provide a deterministic relational bit-vector constraint solver supporting interval bound propagation, alignment, modulo, bitmasks, finite allowlists, non-overflowing linear sum bounds, AllDifferent, implications, weighted subrange sampling, soft preferences, and explicit UnsatisfiableConstraintException diagnostics.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench/ConstraintSolver.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/FlagshipFeatureTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-008
+STATUS: Active
+TITLE: Roslyn SystemRDL, IP-XACT, and packed-struct generator
+STATEMENT: An incremental Roslyn source generator shall compile SystemRDL (.rdl), IP-XACT (.ipxact.xml), and packed-struct manifests (.stbstruct.xml) into typed register value structs, CSR mirror predictors, and checked PackedStructLayout views, reporting STBGEN002 on invalid or overlapping bit ranges.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Generators/RegisterAndStructGenerator.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Generators/AnalyzerReleases.Unshipped.md
+- TYPE: File
+  VALUE: tests/SharpTestBench.Generators.Tests/RegisterAndStructGeneratorTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-009
+STATUS: Active
+TITLE: Native-paced stream DMA bridge and state checkpoint ABI
+STATEMENT: The native C++20 host ABI shall expose clock-paced stream drive/capture (feature bit 7) and state checkpoint save/restore hooks (feature bit 8) with matching managed abstractions and fallback paths.
+RELATIONS:
+- TYPE: File
+  VALUE: native/streams.inc
+- TYPE: File
+  VALUE: native/checkpoints.inc
+- TYPE: File
+  VALUE: native/abi.h
+- TYPE: File
+  VALUE: native/abi.cpp
+- TYPE: File
+  VALUE: src/SharpTestBench/NativeStreamBridge.cs
+- TYPE: File
+  VALUE: src/SharpTestBench/StateCheckpoint.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/InnovationFeatureTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-010
+STATUS: Active
+TITLE: Coverage-guided randomization, delta-debugging shrinker, and temporal assertions
+STATEMENT: SharpTestBench shall provide closed-loop coverage-guided stimulus generation with deterministic delta-debugging sequence shrinking and a cycle-accurate typed temporal assertion monitor with rolling failure history and GTKWave save-file export.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench/ConstrainedRandom.cs
+- TYPE: File
+  VALUE: src/SharpTestBench/TemporalAssertions.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/InnovationFeatureTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-011
+STATUS: Active
+TITLE: NativeAOT zero-hostfxr direct-hosted testbenches
+STATEMENT: SharpTestBench shall support publishing self-contained NativeAOT shared-library testbenches exporting sharptestbench_initialize without runtime hostfxr or coreclr dependencies.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench/DirectAotHost.cs
+- TYPE: File
+  VALUE: examples/NativeAotCounter/Entry.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/InnovationFeatureTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-012
+STATUS: Active
+TITLE: Generic-math AXI-Stream, AXI4-Lite, APB, and Wishbone protocol VIPs
+STATEMENT: SharpTestBench.Protocols shall provide compile-time width-checked BFMs for AXI-Stream, AXI4-Lite, APB, and Wishbone over shared virtual and live HDL signal pin abstractions.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/AxiStream.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/AxiLite.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/ApbAndWishbone.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/InnovationFeatureTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-013
+STATUS: Active
+TITLE: Extended serial, TileLink-UL, Ethernet CRC-32, and UVM-lite protocol VIPs
+STATEMENT: SharpTestBench.Protocols shall provide SPI (Modes 0..3), UART (8N1), I2C (7-bit), TileLink-UL master/slave, IEEE 802.3 Ethernet II frame/CRC-32 FCS verification, and Channel-backed UVM-lite TransactionDriver, OutOfOrderScoreboard, and VirtualSequencer primitives.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/SerialProtocols.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/TileLinkAndEthernet.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/UvmLite.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/ExtendedFlagshipTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-014
+STATUS: Active
+TITLE: Bidirectional SystemVerilog DPI-C interoperability via NativeAOT
+STATEMENT: SharpTestBench shall provide IEEE 1800 svLogicVecVal four-state conversion helpers, SystemVerilog DPI-C import header generation, a C/C++ DPI header, and a publishable NativeAOT shared-library DPI golden model example with zero hostfxr dependencies.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench/DpiBridge.cs
+- TYPE: File
+  VALUE: native/direct/dpi_bridge.h
+- TYPE: File
+  VALUE: examples/NativeAotDpiModel/DpiGoldenAlu.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/ExtendedFlagshipTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-015
+STATUS: Active
+TITLE: Coverage-guided parallel multi-core RTL fuzzer with automatic shrinking
+STATEMENT: SharpTestBench shall provide a parallel multi-core RTL fuzzer combining isolated DirectSimSession workers, checkpointed base states, cross-worker coverage corpus sharing, and deterministic delta-debugging shrinking via SequenceShrinker.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench/ParallelFuzzer.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/ExtendedFlagshipTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-016
+STATUS: Active
+TITLE: Reproducible direct benchmark, project template, and cocotb migration guide
+STATEMENT: SharpTestBench shall provide an in-process direct-benchmark CLI command measuring single-core and multi-core throughput, a dotnet new sharptestbench project template, and a side-by-side cocotb migration guide.
+RELATIONS:
+- TYPE: File
+  VALUE: tools/SharpTestBench.Tools/DirectBenchmarkCommand.cs
+- TYPE: File
+  VALUE: templates/sharptestbench-direct/.template.config/template.json
+- TYPE: File
+  VALUE: docs/MIGRATING_FROM_COCOTB.md
+
+[REQUIREMENT]
+UID: STB-FLG-017
+STATUS: Active
+TITLE: Complete XML API documentation with zero undocumented public members
+STATEMENT: All shipped public C# APIs across SharpTestBench, SharpTestBench.Generators, SharpTestBench.Protocols, and SharpTestBench.TestingPlatform shall carry XML documentation comments with zero CS1591 warnings enforced as build errors.
+RELATIONS:
+- TYPE: File
+  VALUE: docs/api/csharp-undocumented.txt
+- TYPE: File
+  VALUE: src/Directory.Build.props
+- TYPE: File
+  VALUE: tools/SharpTestBench.Tools/ValidationCommands.cs
+
+[REQUIREMENT]
+UID: STB-FLG-018
+STATUS: Active
+TITLE: Zero-cocotb, zero-Python standalone IEEE 1800 VPI backend and pure MIT packaging
+STATEMENT: SharpTestBench shall compile and link its own MIT-licensed standalone C++20 IEEE 1800 VPI backend (libsharptestbench_vpi) and direct Verilator C++20 CLI builder without any cocotb source archive, Python runtime, or BSD-3-Clause third-party dependency.
+RELATIONS:
+- TYPE: File
+  VALUE: native/stb_vpi.cpp
+- TYPE: File
+  VALUE: native/gpi_abi.h
+- TYPE: File
+  VALUE: native/vpi_user.h
+- TYPE: File
+  VALUE: tools/SharpTestBench.Tools/NativeSimulatorAdapter.cs
+- TYPE: File
+  VALUE: tools/SharpTestBench.Tools/VerilatorBuildCommand.cs
+- TYPE: File
+  VALUE: tests/native/test_standalone_vpi.cpp

@@ -17,33 +17,26 @@ Intel Macs and Windows ARM64 are not validated.
 
 ## Build and try the source example
 
-Install .NET SDK **11.0.100** (`global.json` pins it, plus the .NET 10 shared runtime for `net10.0` helper/example assemblies), Python 3.12, Icarus Verilog and
-an appropriate native compiler. Linux uses GCC; macOS uses Clang from the Xcode
-command-line tools; Windows uses MinGW-w64 GCC for the C++20 host (standard decltype binds
-the pinned GPI signatures). Building the pinned cocotb adapters on Windows also needs the C++
-toolchain selected by CMake, normally Visual Studio Build Tools. Use 64-bit tools
-of matching architecture. Windows/macOS CI records the tested installation recipe.
+Install .NET SDK **11.0.100** (`global.json` pins it, plus the .NET 10 shared runtime for `net10.0` helper/example assemblies), a C++20 compiler, and your target simulator (Icarus Verilog, Verilator, VeloSim, or NVC/GHDL). **No Python or cocotb installation is required.** Linux uses GCC; macOS uses Clang from the Xcode command-line tools; Windows uses MinGW-w64 GCC or Clang for both the C++20 host and standalone IEEE 1800 VPI backend (`libsharptestbench_vpi`).
 
-From the repository root, in a Python virtual environment:
+From the repository root:
 
 ```sh
-dotnet run --project tools/SharpTestBench.Tools -c Release -- prepare-upstream
-python -m pip install ./build/upstream/cocotb-source pytest
-dotnet run --project tools/SharpTestBench.Tools -c Release -- doctor
 dotnet build SharpTestBench.slnx -c Release -p:RestoreLockedMode=true
-dotnet run --project tools/SharpTestBench.Tools -c Release -- managed-tests
+dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- native-build
+dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- doctor
+dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- managed-tests
 dotnet build examples/Counter -c Release
-dotnet run --project tools/SharpTestBench.Tools -c Release -- run --sim icarus --assembly examples/Counter/bin/Release/net10.0/Counter.dll --source examples/Counter/counter.sv --top counter --entry-type "Entry, Counter" --label counter --waves build/counter.vcd
+dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- run --sim icarus --assembly examples/Counter/bin/Release/net10.0/Counter.dll --source examples/Counter/counter.sv --top counter --entry-type "Entry, Counter" --label counter --waves build/counter.vcd
 ```
 
 The example asserts reset and four increments on an actual Verilog counter. It
 writes JSON/JUnit results, logs and a VCD under build/. The driver has a wall-clock
 timeout as well as the simulation-step test timeout. Doctor is read-only; it reports
-missing prerequisites and does not install OS packages. Dependency installation
-is not yet a one-command bootstrap; Python build dependencies remain a release
-reproducibility gap. Native NuGet candidates now have per-platform build and installed-consumer checks;
-see PACKAGING.md for the current supported scope and CI evidence. These source instructions do
-not imply a published cross-platform NuGet release.
+missing prerequisites and does not install OS packages. Native NuGet candidates now have
+per-platform build and installed-consumer checks under a pure MIT license; see PACKAGING.md
+for the current supported scope and CI evidence. These source instructions do not imply a
+published cross-platform NuGet release.
 
 ## Roslyn's role
 

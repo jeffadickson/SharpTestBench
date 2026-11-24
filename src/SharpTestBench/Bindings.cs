@@ -5,6 +5,13 @@ namespace SharpTestBench;
 /// <summary>Generates typed bindings from recursively elaborated scopes and arrays.</summary>
 public static class Bindings
 {
+    /// <summary>Generates C# source code defining strongly typed bindings for an elaborated HDL scope.</summary>
+    /// <param name="root">Elaborated HDL scope (module, structure, or package) to bind.</param>
+    /// <param name="className">Name of the generated root binding class.</param>
+    /// <param name="maxDepth">Maximum hierarchy recursion depth.</param>
+    /// <param name="maxObjects">Maximum total number of HDL objects visited.</param>
+    /// <param name="namespaceName">Dot-separated C# namespace for the generated types.</param>
+    /// <returns>Generated C# source text containing width markers and binding classes.</returns>
     public static string Generate(HdlObject root, string className = "DutBindings", int maxDepth = 32, int maxObjects = 10000, string namespaceName = "Generated")
     {
         ArgumentNullException.ThrowIfNull(root);

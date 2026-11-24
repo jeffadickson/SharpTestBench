@@ -25,6 +25,7 @@ public static partial class SimTasks
         return new(token => task.WaitAsync(token));
     }
 
+    /// <summary>Observe a simulator job without taking cancellation ownership.</summary>
     public static SimAwaitable<T> Borrowed<T>(SimJob<T> job)
     {
         ArgumentNullException.ThrowIfNull(job);
@@ -38,14 +39,20 @@ public static partial class SimTasks
         return Owned(async token => { await trigger.AsTask(token); return trigger; });
     }
 
+    /// <summary>Run all inputs concurrently and return their results in input order, cancelling and joining remaining owned operations on failure.</summary>
     public static Task<T[]> Gather<T>(TestContext context, params SimAwaitable<T>[] inputs) => Gather(context, null, inputs);
+
+    /// <summary>Run all inputs concurrently with optional cancellation and return their results in input order, cancelling and joining remaining owned operations on failure.</summary>
     public static async Task<T[]> Gather<T>(TestContext context, CancellationToken? cancellation, params SimAwaitable<T>[] inputs)
     {
         var (_, tasks) = await Structured(context, false, cancellation, inputs);
         return tasks.Select(t => t.GetAwaiter().GetResult()).ToArray();
     }
 
+    /// <summary>Run all inputs concurrently and return the winning index and value, cancelling and joining remaining owned operations.</summary>
     public static Task<(int Index, T Value)> Select<T>(TestContext context, params SimAwaitable<T>[] inputs) => Select(context, null, inputs);
+
+    /// <summary>Run all inputs concurrently with optional cancellation and return the winning index and value, cancelling and joining remaining owned operations.</summary>
     public static async Task<(int Index, T Value)> Select<T>(TestContext context, CancellationToken? cancellation, params SimAwaitable<T>[] inputs)
     {
         var (index, tasks) = await Structured(context, true, cancellation, inputs);

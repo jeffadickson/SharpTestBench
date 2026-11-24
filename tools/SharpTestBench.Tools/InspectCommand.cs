@@ -58,11 +58,11 @@ internal static class InspectCommand
             coverage = doc.RootElement.Clone();
         }
 
-        VcdWaveform? primaryVcd = vcdPath is not null && File.Exists(vcdPath) ? VcdParser.ParseFile(vcdPath) : null;
+        VcdWaveform? primaryVcd = vcdPath is not null && File.Exists(vcdPath) ? WaveReader.ParseFile(vcdPath) : null;
         VcdDiffReport? diff = null;
         if (primaryVcd is not null && compareVcdPath is not null && File.Exists(compareVcdPath))
         {
-            var otherVcd = VcdParser.ParseFile(compareVcdPath);
+            var otherVcd = WaveReader.ParseFile(compareVcdPath);
             diff = VcdParser.Compare(vcdPath!, primaryVcd, compareVcdPath, otherVcd);
         }
 

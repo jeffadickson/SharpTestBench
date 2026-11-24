@@ -5,9 +5,11 @@ public sealed class SimEvent
     readonly Dictionary<long, Action<Exception?>> waiters = new();
     long next;
     bool set;
+    /// <summary>Whether the event is currently set.</summary>
     public bool IsSet => set;
     static SimRuntime Runtime => SimRuntime.Active ?? throw new InvalidOperationException("No runtime");
 
+    /// <summary>Set the event and wake all currently waiting tasks.</summary>
     public void Set()
     {
         Runtime.CheckThread();
@@ -18,12 +20,14 @@ public sealed class SimEvent
             w(null);
     }
 
+    /// <summary>Reset the event to the unset state.</summary>
     public void Clear()
     {
         Runtime.CheckThread();
         set = false;
     }
 
+    /// <summary>Create a trigger that completes immediately if set, or when the event is next set.</summary>
     public Trigger Wait() => new EventTrigger(this);
     sealed class EventTrigger(SimEvent ev) : Trigger
     {
@@ -57,6 +61,7 @@ public sealed class SimSemaphore
         internal bool Granted, Cancelled;
     }
 
+    /// <summary>Create a simulation semaphore with an initial permit count and maximum capacity.</summary>
     public SimSemaphore(int initial, int maximum = int.MaxValue)
     {
         if (initial < 0 || maximum < 1 || initial > maximum)
@@ -65,6 +70,7 @@ public sealed class SimSemaphore
         this.maximum = maximum;
     }
 
+    /// <summary>Number of currently unreserved permits available.</summary>
     public int CurrentCount => count;
 
     // Reserved permits belong to queued acquirers; immediate callers cannot steal them.
@@ -76,6 +82,7 @@ public sealed class SimSemaphore
         return true;
     }
 
+    /// <summary>Acquire a permit, waiting in FIFO order if none are immediately available.</summary>
     public async Task Acquire(CancellationToken? token = null)
     {
         var r = SimRuntime.Active ?? throw new InvalidOperationException("No runtime");
@@ -106,6 +113,7 @@ public sealed class SimSemaphore
         }
     }
 
+    /// <summary>Release a permit to the next queued waiter, or return it to the available count.</summary>
     public void Release()
     {
         (SimRuntime.Active ?? throw new InvalidOperationException("No runtime")).CheckThread();
@@ -124,11 +132,13 @@ public sealed class SimSemaphore
     }
 }
 
+/// <summary>FIFO mutual-exclusion lock for simulation tasks.</summary>
 public sealed class SimLock
 {
     readonly SimSemaphore semaphore = new(1, 1);
     /// <summary>True while held or reserved for the next queued acquirer.</summary>
     public bool IsLocked => semaphore.CurrentCount == 0;
+    /// <summary>Acquire the lock and return a handle that releases it when disposed.</summary>
     public async Task<IDisposable> Acquire(CancellationToken? token = null)
     {
         await semaphore.Acquire(token);
@@ -281,7 +291,15 @@ public sealed class SimPriorityQueue<T> : SimQueueBase<T>
 }
 
 /// <summary>Clock engine selection. Auto uses validated native support when available.</summary>
-public enum ClockImplementation { Auto, Managed, Native }
+public enum ClockImplementation
+{
+    /// <summary>Use native clock support when validated and enabled; otherwise use the managed clock.</summary>
+    Auto,
+    /// <summary>Always drive clock edges using managed timer triggers.</summary>
+    Managed,
+    /// <summary>Require native clock support and fail if unavailable.</summary>
+    Native
+}
 
 /// <summary>Adjustable one-bit clock with equivalent managed and native pulse timing.</summary>
 /// <remarks>Run begins low, deposits edges at ReadWrite, and stops without an extra

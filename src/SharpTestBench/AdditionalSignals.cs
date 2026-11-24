@@ -10,6 +10,7 @@ public sealed class IntegerSignal : HdlObject
             throw new ArgumentException("Expected HDL integer or enumeration");
     }
 
+    /// <summary>Reads the current integer value of the signal.</summary>
     public long Read()
     {
         Runtime.CheckThread();
@@ -17,6 +18,9 @@ public sealed class IntegerSignal : HdlObject
     }
 
     // The pinned GPI setter accepts int32 even where the native getter uses C long.
+    /// <summary>Schedules a write of an integer value to the signal.</summary>
+    /// <param name="value">32-bit integer value to write.</param>
+    /// <param name="action">Simulator write action to apply.</param>
     public void Write(int value, WriteAction action = WriteAction.Deposit) => Runtime.Write(Handle, () => Native.gpi_set_signal_value_int(Handle, value, (int)action), action);
 }
 
@@ -33,9 +37,12 @@ public sealed class EnumSignal<T>
         return map.ToFrozenDictionary();
     }
 
+    /// <summary>Underlying raw integer signal.</summary>
     public IntegerSignal Raw { get; }
 
     internal EnumSignal(HdlObject obj) => Raw = obj.Integer();
+
+    /// <summary>Reads the current HDL ordinal and maps it to <typeparamref name="T"/>.</summary>
     public T Read()
     {
         long ordinal = Raw.Read();
@@ -44,6 +51,9 @@ public sealed class EnumSignal<T>
         throw new InvalidOperationException($"HDL ordinal {ordinal} is not defined in {typeof(T).Name}");
     }
 
+    /// <summary>Schedules a write of a defined enum value's numeric ordinal to the signal.</summary>
+    /// <param name="value">Defined <typeparamref name="T"/> value to write.</param>
+    /// <param name="action">Simulator write action to apply.</param>
     public void Write(T value, WriteAction action = WriteAction.Deposit)
     {
         if (!System.Enum.IsDefined(value))
@@ -56,9 +66,16 @@ public sealed class EnumSignal<T>
 public sealed class LogicSignal<W>
     where W : struct, IWidth
 {
+    /// <summary>Underlying width-checked signal.</summary>
     public Signal<W> Raw { get; }
 
     internal LogicSignal(HdlObject obj) => Raw = obj.Signal<W>();
+
+    /// <summary>Reads the current nine-state logic vector.</summary>
     public LogicArray Read() => Raw.ReadLogic();
+
+    /// <summary>Schedules a write of a nine-state logic vector to the signal.</summary>
+    /// <param name="value">Nine-state logic vector to write.</param>
+    /// <param name="action">Simulator write action to apply.</param>
     public void Write(LogicArray value, WriteAction action = WriteAction.Deposit) => Raw.WriteBits(value.ToString(), action);
 }

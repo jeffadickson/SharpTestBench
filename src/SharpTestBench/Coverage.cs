@@ -1,16 +1,23 @@
 namespace SharpTestBench;
 
+/// <summary>Named predicate bin and hit goal for a functional coverage point.</summary>
 public sealed record CoverageBin<T>(string Name, Func<T, bool> Matches, ulong Goal = 1);
+/// <summary>Immutable snapshot of a single coverage bin's hit count and goal.</summary>
 public sealed record CoverageBinSnapshot(string Name, ulong Hits, ulong Goal)
 {
+    /// <summary>Whether recorded hits have met or exceeded the bin's goal.</summary>
     public bool Covered => Hits >= Goal;
 }
+/// <summary>Immutable snapshot of a functional coverage point's sample counts and bins.</summary>
 public sealed record CoveragePointSnapshot(string Name, ulong Samples, ulong Unmatched, CoverageBinSnapshot[] Bins)
 {
+    /// <summary>Percentage of bins in this point that have met their goal.</summary>
     public double Percent => Bins.Length == 0 ? 0.0 : 100.0 * Bins.Count(b => b.Covered) / Bins.Length;
 }
+/// <summary>Immutable snapshot of all functional coverage points in a collection.</summary>
 public sealed record CoverageSnapshot(CoveragePointSnapshot[] Points)
 {
+    /// <summary>Overall percentage of covered bins across all points, or <see langword="null"/> when no points exist.</summary>
     public double? Percent
     {
         get
@@ -34,6 +41,7 @@ public sealed partial class FunctionalCoverage
             throw new InvalidOperationException("Coverage must be accessed on its creating thread");
     }
 
+    /// <summary>Register a new named functional coverage point with one or more bins.</summary>
     public CoveragePoint<T> AddPoint<T>(string name, params CoverageBin<T>[] bins)
     {
         CheckThread();
@@ -119,6 +127,7 @@ public sealed partial class FunctionalCoverage
         foreach (var commit in apply) commit();
     }
 
+    /// <summary>Capture an immutable snapshot of all registered coverage points.</summary>
     public CoverageSnapshot Snapshot()
     {
         CheckThread();
@@ -126,6 +135,7 @@ public sealed partial class FunctionalCoverage
     }
 }
 
+/// <summary>Typed functional coverage point that records sample hits across caller-defined bins.</summary>
 public sealed class CoveragePoint<T>
 {
     readonly string name;
@@ -223,6 +233,7 @@ public sealed class CoveragePoint<T>
         return () => { Array.Copy(nextHits, hits, hits.Length); samples = nextSamples; unmatched = nextUnmatched; };
     }
 
+    /// <summary>Capture an immutable snapshot of this coverage point's current counters and bins.</summary>
     public CoveragePointSnapshot Snapshot()
     {
         checkThread();

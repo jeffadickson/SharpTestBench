@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 
 namespace SharpTestBench;
+/// <summary>Base type for awaitable simulation triggers.</summary>
 public abstract class Trigger
 {
     /// <summary>
@@ -46,14 +47,18 @@ public abstract class Trigger
             throw;
         }
     }
+    /// <summary>Get an awaiter that suspends until this trigger fires on the active simulation runtime.</summary>
     public TriggerAwaiter GetAwaiter() => new(this, SimRuntime.Active ?? throw new InvalidOperationException("No runtime"), null);
+    /// <summary>Get an awaiter for this trigger that observes the specified cancellation token.</summary>
     public TriggerAwaiter WithCancellation(CancellationToken token) => new(this, SimRuntime.Active ?? throw new InvalidOperationException("No runtime"), token);
+    /// <summary>Await this trigger as a <see cref="Task"/> using an optional cancellation token.</summary>
     public async Task AsTask(CancellationToken? token = null)
     {
         await WithCancellation(token ?? (SimRuntime.Active?.DefaultCancellation ?? default));
     }
 }
 
+/// <summary>Awaiter that subscribes a continuation to a <see cref="Trigger"/> on the simulator thread.</summary>
 public sealed class TriggerAwaiter : INotifyCompletion
 {
     readonly Trigger trigger;
@@ -71,15 +76,19 @@ public sealed class TriggerAwaiter : INotifyCompletion
         requested = c;
     }
 
+    /// <summary>Return this awaiter instance for direct <c>await</c> usage.</summary>
     public TriggerAwaiter GetAwaiter() => this;
+    /// <summary>Always returns <see langword="false"/> so trigger registration occurs in <see cref="OnCompleted"/>.</summary>
     public bool IsCompleted => false;
 
+    /// <summary>Complete the await operation, rethrowing any failure or cancellation exception.</summary>
     public void GetResult()
     {
         if (error != null)
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
     }
 
+    /// <summary>Subscribe the trigger and schedule the continuation on the simulator thread upon completion.</summary>
     public void OnCompleted(Action action)
     {
         runtime.CheckThread();
@@ -128,8 +137,10 @@ public sealed class TriggerAwaiter : INotifyCompletion
     }
 }
 
+/// <summary>Factory methods for built-in simulation triggers and trigger combinators.</summary>
 public static class Triggers
 {
+    /// <summary>Yield to other ready simulation continuations in the current step without advancing simulation time.</summary>
     public static Trigger Yield() => new YieldTrigger();
     sealed class YieldTrigger : Trigger
     {
@@ -145,6 +156,7 @@ public static class Triggers
         }
     }
 
+    /// <summary>Wait for the specified positive number of simulator time steps.</summary>
     public static Trigger Timer(ulong steps)
     {
         if (steps == 0)
@@ -152,11 +164,17 @@ public static class Triggers
         return new NativeTrigger(CallbackKind.Timer, steps);
     }
 
+    /// <summary>Wait for a duration specified in physical time units using the active simulator's precision.</summary>
     public static Trigger Timer(decimal value, TimeUnit unit, TimeRounding rounding = TimeRounding.Error) => Timer((SimRuntime.Active ?? throw new InvalidOperationException("No runtime")).TimerSteps(value, unit, rounding));
+    /// <summary>Wait for the read-only synchronization phase of the current simulation time step.</summary>
     public static Trigger ReadOnly() => new NativeTrigger(CallbackKind.ReadOnly);
+    /// <summary>Wait for the read-write synchronization phase of the current simulation time step.</summary>
     public static Trigger ReadWrite() => new NativeTrigger(CallbackKind.ReadWrite);
+    /// <summary>Wait for the next simulator time step.</summary>
     public static Trigger NextTimeStep() => new NativeTrigger(CallbackKind.NextStep);
+    /// <summary>Wait for a rising edge on a one-bit signal.</summary>
     public static Trigger RisingEdge(Signal signal) => Edge(signal, 1);
+    /// <summary>Wait for a falling edge on a one-bit signal.</summary>
     public static Trigger FallingEdge(Signal signal) => Edge(signal, 2);
     /// <summary>Wait for a logic or integer signal to change; preserves the original overload.</summary>
     public static Trigger ValueChange(Signal signal) => ValueChange((HdlObject)signal);
@@ -182,8 +200,11 @@ public static class Triggers
         return new NativeTrigger(CallbackKind.Edge, signal: s.Handle, edge: edge);
     }
 
+    /// <summary>Wait until any one of the specified triggers completes, detaching the rest.</summary>
     public static Trigger First(params Trigger[] triggers) => new CompositeTrigger(false, triggers);
+    /// <summary>Wait until all of the specified triggers have completed.</summary>
     public static Trigger Combine(params Trigger[] triggers) => new CompositeTrigger(true, triggers);
+    /// <summary>Wait for a trigger to complete before the specified step deadline, failing with <see cref="TimeoutException"/> if expired.</summary>
     public static Trigger WithTimeout(Trigger trigger, ulong steps)
     {
         ArgumentNullException.ThrowIfNull(trigger);

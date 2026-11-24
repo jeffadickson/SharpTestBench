@@ -170,7 +170,7 @@ internal static class SelectionCiCommand
                 manifest["expectedSeeds"]=expected.ToDictionary(name=>name,name=>name=="runtime"?0UL:unchecked(recipe.Seed+(ulong)Ordinal(name)),StringComparer.Ordinal);
                 if(recipe.NoExact)manifest.Remove("testNames");else manifest["testNames"]=expected;
                 var command=ParityLegacyCommand.Build(manifest,work,recipe.Seed,null);if(recipe.List)command=[..command,"--list"];var config=ParityLegacyCommand.Read(manifest);
-                ParityLegacyCommand.ValidateAdapter(config,work,CocotbAdapter.Inspect(context));
+                ParityLegacyCommand.ValidateAdapter(config,work,NativeSimulatorAdapter.Inspect(context));
                 var left=new Dictionary<string,string?>(environment);var right=new Dictionary<string,string?>(environment);
                 var bound=ParityLegacyCommand.BindTools(context,manifest,work,left,right);StrictJson.Write(Path.Combine(work,"manifest.json"),bound);config=ParityLegacyCommand.Read(bound);
                 foreach(var (folder,stem) in new[]{("legacy","legacy-results"),("native","icarus-results")})foreach(string suffix in new[]{".json",".discovery.json",".coverage.json",".xml"})File.Delete(Path.Combine(work,folder,stem+suffix));

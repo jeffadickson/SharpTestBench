@@ -74,7 +74,7 @@ internal static class LegacyRunCommand
             if (!options.Has("--assembly")) LegacyArtifacts.Validate(selectedSources,[],[context.At($"tests/{selectedName}/bin"),context.At($"tests/{selectedName}/obj")],compileConfig.IncludeDirectories);
         }
         var sdk = NativeBuildCommand.SdkRoot();
-        var adapter = CocotbAdapter.Inspect(context, simulator); var entry = adapter.NativeEntry(); var implementation=adapter.ImplementationEntry();
+        var adapter = NativeSimulatorAdapter.Inspect(context, simulator); var entry = adapter.NativeEntry(); var implementation=adapter.ImplementationEntry();
         var hostFxr = NativeBuildCommand.HostFxr(sdk);
         LegacyArtifacts.Validate(inputPaths.Concat(new[] { adapter.Bootstrap,entry.Library,implementation.Library,hostFxr }),outputPaths,generatedDirectories,compileConfig.IncludeDirectories);
         LegacyArtifacts.RetireReports(work,label);

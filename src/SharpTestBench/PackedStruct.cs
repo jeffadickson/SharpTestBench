@@ -2,15 +2,19 @@ namespace SharpTestBench;
 
 /// <summary>A field declaration in HDL order, most significant first.</summary>
 public sealed record PackedMember(string Name, int Bits);
+/// <summary>Resolved bit width and least-significant bit offset of a field in a packed struct.</summary>
 public sealed record PackedMemberPosition(string Name, int Bits, int BitOffset);
 
 /// <summary>Portable packed-struct schema. Offsets are calculated; source declarations are supplied by the caller.</summary>
 public sealed class PackedStructLayout
 {
     readonly Dictionary<string, PackedMemberPosition> members = new(StringComparer.Ordinal);
+    /// <summary>Resolved field positions in HDL declaration order, most significant first.</summary>
     public IReadOnlyList<PackedMemberPosition> Members { get; }
+    /// <summary>Total bit width of all fields in the packed struct.</summary>
     public int TotalBits { get; }
 
+    /// <summary>Create a packed-struct layout from field declarations ordered most significant first.</summary>
     public PackedStructLayout(params PackedMember[] declarations)
     {
         ArgumentNullException.ThrowIfNull(declarations);
@@ -37,6 +41,7 @@ public sealed class PackedStructLayout
         Members = positions.AsReadOnly();
     }
 
+    /// <summary>Get the resolved position for the named field.</summary>
     public PackedMemberPosition this[string name] => members.TryGetValue(name, out var member)
         ? member : throw new KeyNotFoundException($"Packed field {name} not found.");
 }
@@ -45,6 +50,7 @@ public sealed class PackedStructLayout
 public sealed class PackedStruct<Total> where Total : struct, IWidth
 {
     readonly Signal<Total> signal;
+    /// <summary>Schema describing the fields of this packed struct.</summary>
     public PackedStructLayout Layout { get; }
     internal PackedStruct(Signal<Total> signal, PackedStructLayout layout)
     {
@@ -54,6 +60,7 @@ public sealed class PackedStruct<Total> where Total : struct, IWidth
         this.signal = signal;
         Layout = layout;
     }
+    /// <summary>Get a typed field view for the named member, verifying its declared bit width.</summary>
     public PackedField<Total, Field> Field<Field>(string name) where Field : struct, IWidth
     {
         var member = Layout[name];

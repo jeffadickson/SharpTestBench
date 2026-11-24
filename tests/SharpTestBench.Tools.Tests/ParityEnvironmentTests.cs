@@ -1,4 +1,3 @@
-using System.Text.Json;
 using SharpTestBench.Tools;
 using Xunit;
 
@@ -18,15 +17,19 @@ public sealed class ParityEnvironmentTests
             var environment = ParityContracts.ChildEnvironment(ParityContracts.EnvironmentValues());
             foreach (var name in ParityContracts.SelectionVariables) Assert.Null(environment[name]);
             environment["DSP_FAULT"] = "1";
-            var result = new CommandRunner().Run([
-                Environment.GetEnvironmentVariable("CS_PYTHON") ?? "python", "-c",
-                "import os,json; print(json.dumps(dict(os.environ)))"
-            ], Environment.CurrentDirectory, environment, capture: true, timeout: TimeSpan.FromSeconds(20));
-            using var actual = JsonDocument.Parse(result.Output);
+            string[] probe = OperatingSystem.IsWindows() ? ["cmd", "/c", "set"] : ["/usr/bin/env"];
+            var result = new CommandRunner().Run(probe, Environment.CurrentDirectory, environment, capture: true, timeout: TimeSpan.FromSeconds(20));
+            var actual = new Dictionary<string, string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            foreach (var raw in result.Output.Split('\n'))
+            {
+                var line = raw.TrimEnd('\r');
+                var eq = line.IndexOf('=');
+                if (eq > 0) actual[line[..eq]] = line[(eq + 1)..];
+            }
             foreach (var name in ParityContracts.SelectionVariables.Where(name => name != "DSP_FAULT"))
-                Assert.False(actual.RootElement.TryGetProperty(name, out _), name);
-            Assert.Equal("1", actual.RootElement.GetProperty("DSP_FAULT").GetString());
-            Assert.Equal(Environment.GetEnvironmentVariable("PATH"), actual.RootElement.GetProperty("PATH").GetString());
+                Assert.False(actual.ContainsKey(name), name);
+            Assert.Equal("1", actual["DSP_FAULT"]);
+            Assert.Equal(Environment.GetEnvironmentVariable("PATH"), actual["PATH"]);
         }
         finally
         {

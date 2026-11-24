@@ -24,6 +24,7 @@ public enum ByteOrder
     LittleEndian
 }
 
+/// <summary>Extension and helper operations for nine-state <see cref="Logic"/> values.</summary>
 public static partial class LogicOps
 {
     /// <summary>True for 0, 1, L and H, which have an unambiguous binary value.</summary>

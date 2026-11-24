@@ -5,16 +5,8 @@ internal static class PerformancePrepareCommand
     public static void Execute(ToolContext context, string[] arguments)
     {
         if (arguments.Length != 0) throw new ArgumentException("native-performance-prepare accepts no arguments");
-        using var document = StrictJson.Read(context.At("third_party/UPSTREAM.json")); var metadata = document.RootElement;
-        var archive = context.At("third_party/" + metadata.GetProperty("source_archive").GetString());
-        if (CiCommands.Hash(archive) != metadata.GetProperty("source_sha256").GetString()) throw new InvalidDataException("Pinned source archive checksum mismatch");
-        var work = context.At("build/native-performance/baseline"); var target = context.At("build/native-performance/baseline-python");
-        if (Directory.Exists(target) || File.Exists(target)) throw new IOException("Baseline installation already exists; use it or select a fresh checkout");
-        CiCommands.Extract(archive, work); var project = Path.Combine(work, "cocotb-source/pyproject.toml"); var text = File.ReadAllText(project).Replace("\r\n", "\n", StringComparison.Ordinal);
-        const string dynamic = "dynamic = [\"version\"]", provider = "[tool.scikit-build.metadata.version]\nprovider = \"setuptools_git_versioning.scikit_metadata\"";
-        if (text.Split(dynamic, StringSplitOptions.None).Length != 2 || text.Split(provider, StringSplitOptions.None).Length != 2) throw new InvalidDataException("Pinned upstream packaging changed; review historical preparation");
-        File.WriteAllText(project, text.Replace(dynamic, "version = " + JsonSerializer.Serialize(metadata.GetProperty("version").GetString()), StringComparison.Ordinal).Replace(provider, "", StringComparison.Ordinal));
-        context.Run([Environment.GetEnvironmentVariable("CS_PYTHON") ?? "python", "-m", "pip", "install", "--no-deps", "--target", target, Path.GetDirectoryName(project)!], environment: new Dictionary<string, string?> { ["CC"] = Environment.GetEnvironmentVariable("CC") ?? "gcc", ["CXX"] = Environment.GetEnvironmentVariable("CXX") ?? "g++", ["CMAKE_BUILD_PARALLEL_LEVEL"] = Environment.GetEnvironmentVariable("CMAKE_BUILD_PARALLEL_LEVEL") ?? "4" }); Console.WriteLine(target);
+        var host = NativeBuildCommand.Build(context);
+        Console.WriteLine(host);
     }
 }
 internal static class PackedBenchmarkCommand

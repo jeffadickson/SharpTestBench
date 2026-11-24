@@ -40,6 +40,10 @@ public sealed class SimTaskGroup
         }
     }
 
+    /// <summary>Starts a child simulator job owned by this task group.</summary>
+    /// <param name="body">Asynchronous job body receiving the group's cancellation token.</param>
+    /// <param name="name">Optional diagnostic name for the job.</param>
+    /// <returns>The started simulator job handle.</returns>
     public SimJob StartSoon(Func<CancellationToken, Task> body, string? name = null)
     {
         CheckOpen();
@@ -48,6 +52,11 @@ public sealed class SimTaskGroup
         return job;
     }
 
+    /// <summary>Starts a child simulator job with a return value, owned by this task group.</summary>
+    /// <typeparam name="T">Result type of the job.</typeparam>
+    /// <param name="body">Asynchronous job body receiving the group's cancellation token.</param>
+    /// <param name="name">Optional diagnostic name for the job.</param>
+    /// <returns>The started simulator job handle.</returns>
     public SimJob<T> StartSoon<T>(Func<CancellationToken, Task<T>> body, string? name = null)
     {
         CheckOpen();

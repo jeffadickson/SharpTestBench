@@ -175,6 +175,15 @@ public sealed class VirtualProtocolClock : IProtocolClock
         cancellation.ThrowIfCancellationRequested();
         var tcs = new TaskCompletionSource(TaskCreationOptions.None);
         risingWaiters.Add(tcs);
+        if (cancellation.CanBeCanceled)
+        {
+            var reg = cancellation.Register(static state =>
+            {
+                var (source, token) = ((TaskCompletionSource, CancellationToken))state!;
+                source.TrySetCanceled(token);
+            }, (tcs, cancellation));
+            _ = tcs.Task.ContinueWith(static (_, state) => ((CancellationTokenRegistration)state!).Dispose(), reg, TaskScheduler.Default);
+        }
         return tcs.Task;
     }
 
@@ -184,6 +193,15 @@ public sealed class VirtualProtocolClock : IProtocolClock
         cancellation.ThrowIfCancellationRequested();
         var tcs = new TaskCompletionSource(TaskCreationOptions.None);
         readOnlyWaiters.Add(tcs);
+        if (cancellation.CanBeCanceled)
+        {
+            var reg = cancellation.Register(static state =>
+            {
+                var (source, token) = ((TaskCompletionSource, CancellationToken))state!;
+                source.TrySetCanceled(token);
+            }, (tcs, cancellation));
+            _ = tcs.Task.ContinueWith(static (_, state) => ((CancellationTokenRegistration)state!).Dispose(), reg, TaskScheduler.Default);
+        }
         return tcs.Task;
     }
 }

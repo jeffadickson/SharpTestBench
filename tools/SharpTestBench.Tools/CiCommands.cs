@@ -153,10 +153,7 @@ internal static class CiCommands
         {
             case "install-adapter":
                 options.Only("--gnu");
-                context.Tool("prepare-upstream");
-                var environment = new Dictionary<string, string?>();
-                if (options.Has("--gnu")) { environment["CC"] = "gcc"; environment["CXX"] = "g++"; }
-                context.Run([Environment.GetEnvironmentVariable("CS_PYTHON") ?? "python", "-m", "pip", "install", "./build/upstream/cocotb-source", "pytest"], environment: environment); break;
+                Console.WriteLine(NativeBuildCommand.BuildVpi(context)); break;
             case "windows-toolchain": options.Only("--root", "--variant"); WindowsToolchain(context, options.Require("--root"), options.Require("--variant")); break;
             case "release-bundle":
                 options.Only("--artifacts", "--output");

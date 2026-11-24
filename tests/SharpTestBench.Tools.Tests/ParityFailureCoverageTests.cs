@@ -30,20 +30,25 @@ public sealed class ParityFailureCoverageTests
         public List<Dictionary<string, string?>> Environments { get; } = [];
         public ToolContext Context => new(Root, this);
         public Dictionary<string, object> Manifest { get; } = new() {
-            ["schemaVersion"]=1,["simulator"]="icarus",["nativeHost"]="host",["icarusBootstrap"]="bootstrap",["gpiLibrary"]="gpi",["gpiEntryPoint"]="entry",["gpiImpl"]="impl:entry",["dotnetRoot"]="sdk",["outputDirectory"]="native",["seed"]=17UL,
+            ["schemaVersion"]=1,["simulator"]="icarus",["nativeHost"]="host",["icarusBootstrap"]="bootstrap",["gpiLibrary"]="gpi",["gpiEntryPoint"]="vlog_startup_routines",["gpiImpl"]="impl:vlog_startup_routines",["dotnetRoot"]="sdk",["outputDirectory"]="native",["seed"]=17UL,
             ["assembly"] = "fixture assembly.dll", ["top"] = "top", ["entryType"] = "Entry, Fixture",
             ["sources"] = new[] { "source one.sv", "source two.sv" }, ["expectedNames"] = new[] { "Entry.Scoreboard" }
         };
         public Fixture()
         {
             Directory.CreateDirectory(Path.Combine(Work,"legacy"));Directory.CreateDirectory(Path.Combine(Work,"native"));
-            foreach (var name in new[] { "source one.sv","source two.sv","fixture assembly.dll","fixture assembly.runtimeconfig.json","host","bootstrap","gpi","impl" })
+            var vpi = Path.Combine(Root,"build",NativeBuildCommand.VpiName);
+            File.WriteAllText(vpi,"controlled standalone vpi");
+            Manifest["icarusBootstrap"] = vpi;
+            Manifest["gpiLibrary"] = vpi;
+            Manifest["gpiEntryPoint"] = "vlog_startup_routines";
+            Manifest["gpiImpl"] = vpi + ":vlog_startup_routines";
+            foreach (var name in new[] { "source one.sv","source two.sv","fixture assembly.dll","fixture assembly.runtimeconfig.json","host" })
                 File.WriteAllText(Path.Combine(Work,name),"controlled input; not executable HDL or native code");
             var fxr=Path.Combine(Work,"sdk/host/fxr/10.0.0");Directory.CreateDirectory(fxr);File.WriteAllText(Path.Combine(fxr,NativeBuildCommand.FxrName),"controlled hostfxr input");
         }
         public CommandResult Run(IReadOnlyList<string> arguments, string directory, IReadOnlyDictionary<string, string?>? environment = null, bool capture = false, bool check = true, TimeSpan? timeout = null)
         {
-            if (arguments.Count>1 && arguments[1]=="-c") return new(0,JsonSerializer.Serialize(new CocotbAdapter("fixture","python","libs","bootstrap","gpi,entry","impl:entry",null,null)),"");
             bool left = Commands.Count == 0;
             Commands.Add(arguments.ToArray()); Environments.Add(new(environment!));
             Assert.True(capture); Assert.False(check); Assert.Equal(TimeSpan.FromSeconds(300), timeout);

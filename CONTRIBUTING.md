@@ -7,19 +7,21 @@ Start with [README](README.md), the [documentation index](docs/README.md), and
 
 | Directory | Purpose |
 |---|---|
-| src/SharpTestBench | Managed types, scheduling, handles, discovery and test runner |
-| native | CoreCLR host and versioned C ABI shim |
-| tests/SharpTestBench.Tests | Simulator-independent assertions |
-| tests/Integration | SystemVerilog integration and Python timing reference |
+| src/SharpTestBench | Managed types, scheduling, handles, direct simulation, fuzzing, and test runner |
+| src/SharpTestBench.Protocols | Generic-math protocol VIPs (AXI4, AXI-Stream, AXI4-Lite, APB, Wishbone, SPI/UART/I2C, TileLink-UL, Ethernet, UVM-lite) |
+| src/SharpTestBench.Generators | Roslyn incremental source generators (RTL ports, registers, packed structs) |
+| src/SharpTestBench.TestingPlatform | Native `Microsoft.Testing.Platform` (`dotnet test`) adapter |
+| native | Standalone C++20 IEEE 1800 VPI backend (`stb_vpi.cpp`), CoreCLR host, versioned C ABI, and Direct Verilator/VeloSim headers |
+| tests/SharpTestBench.Tests | Simulator-independent unit and flagship feature tests |
+| tests/Integration | SystemVerilog integration fixtures |
 | tests/VhdlIntegration | VHDL integration fixtures |
 | tests/Benchmark | Matched microbenchmarks |
-| tools | Build, packaging, compiler checks and diagnostic runners |
-| docs | Design notes, compatibility, task index and historical evidence |
-| third_party | Pinned upstream source and license/provenance records |
+| tools | Pure-C# build, packaging, compiler checks, FST/VCD tools, and diagnostic runners |
+| docs | Design notes, StrictDoc requirements, migration guides, and historical evidence |
 
 Open SharpTestBench.slnx with a .NET 11-capable IDE (`global.json` pins SDK `11.0.100`; install the .NET 10 runtime alongside it for `net10.0` helper/test projects). Run `dotnet build
 SharpTestBench.slnx -c Release` and `dotnet run --project tests/SharpTestBench.Tests
--c Release`. Native tests require Linux x86-64 and the dependencies in README.
+-c Release`. Native tests require a C++20 compiler and the simulator dependencies in README (no Python or cocotb required).
 
 ## Change and review rules
 

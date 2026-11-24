@@ -7,7 +7,7 @@ public sealed class AdapterPathTests
     [InlineData("/adapter/icarus.so:entry", "/adapter/icarus.so")]
     public void NativeImplementationPreservesLibraryPath(string setting, string library)
     {
-        var adapter = new CocotbAdapter("version", "python", "libs", "bootstrap", "gpi,entry", setting, null, null); Assert.Equal((library, "entry"), adapter.ImplementationEntry());
+        var adapter = new NativeSimulatorAdapter("version", "libs", "bootstrap", "gpi,entry", setting); Assert.Equal((library, "entry"), adapter.ImplementationEntry());
     }
     [Theory]
     [InlineData("missing")]
@@ -15,6 +15,6 @@ public sealed class AdapterPathTests
     [InlineData("library:")]
     public void MissingImplementationComponentsFail(string setting)
     {
-        var adapter = new CocotbAdapter("version", "python", "libs", "bootstrap", "gpi,entry", setting, null, null); Assert.Throws<InvalidDataException>(() => adapter.ImplementationEntry());
+        var adapter = new NativeSimulatorAdapter("version", "libs", "bootstrap", "gpi,entry", setting); Assert.Throws<InvalidDataException>(() => adapter.ImplementationEntry());
     }
 }

@@ -1,23 +1,91 @@
 namespace SharpTestBench;
 
-public enum CapabilityStatus { Supported, Conditional, Unsupported, Unverified }
-public enum SimulatorFamily { Unknown, Icarus, Verilator, Ghdl, Nvc }
+/// <summary>Policy classification for a simulator capability.</summary>
+public enum CapabilityStatus
+{
+    /// <summary>Capability is supported and verified for the simulator family and ABI.</summary>
+    Supported,
+    /// <summary>Capability depends on runtime probes, simulator version, or per-object availability.</summary>
+    Conditional,
+    /// <summary>Capability is unsupported or rejected by the simulator family or ABI.</summary>
+    Unsupported,
+    /// <summary>No validated contract exists for this simulator product or feature.</summary>
+    Unverified
+}
+
+/// <summary>Recognized HDL simulator product family.</summary>
+public enum SimulatorFamily
+{
+    /// <summary>Unrecognized simulator product.</summary>
+    Unknown,
+    /// <summary>Icarus Verilog simulator.</summary>
+    Icarus,
+    /// <summary>Verilator simulator.</summary>
+    Verilator,
+    /// <summary>GHDL VHDL simulator.</summary>
+    Ghdl,
+    /// <summary>NVC VHDL simulator.</summary>
+    Nvc
+}
+
+/// <summary>Simulator or native ABI capability tracked by policy.</summary>
 public enum SimulatorFeature
 {
-    FourStateWrites, NineStateWrites, ForceRelease, PackedPlaneTransport,
-    NativePackedRanges, RootDiscovery, PackageDiscovery, DriverDiscovery, LoadDiscovery,
-    PackageVariables, NamedStructInference, FixedStringNul, DynamicStringNul,
-    SignednessMetadata, VhdlObjects, MixedLanguageTraversal, ImmediateSignalVisibility,
-    VcdCapture, NativeClock, ExternalThreadWakeup,
+    /// <summary>Writing four-state (0, 1, X, Z) logic values.</summary>
+    FourStateWrites,
+    /// <summary>Writing nine-state VHDL logic values.</summary>
+    NineStateWrites,
+    /// <summary>Forcing and releasing HDL signal values.</summary>
+    ForceRelease,
+    /// <summary>Managed/native packed-plane vector transport (ABI bit 0).</summary>
+    PackedPlaneTransport,
+    /// <summary>Native packed-dimension range inference (ABI bit 1).</summary>
+    NativePackedRanges,
+    /// <summary>Discovery of top-level simulation root handles.</summary>
+    RootDiscovery,
+    /// <summary>Discovery of HDL package handles.</summary>
+    PackageDiscovery,
+    /// <summary>Discovery of signal driver handles.</summary>
+    DriverDiscovery,
+    /// <summary>Discovery of signal load handles.</summary>
+    LoadDiscovery,
+    /// <summary>Access to variables declared inside HDL packages.</summary>
+    PackageVariables,
+    /// <summary>Automatic schema inference for named packed structs.</summary>
+    NamedStructInference,
+    /// <summary>Preserving embedded NUL characters in fixed-length HDL strings.</summary>
+    FixedStringNul,
+    /// <summary>Preserving embedded NUL characters in dynamic HDL strings.</summary>
+    DynamicStringNul,
+    /// <summary>Per-handle HDL signedness metadata reporting.</summary>
+    SignednessMetadata,
+    /// <summary>Access to VHDL-specific HDL object kinds.</summary>
+    VhdlObjects,
+    /// <summary>Traversing hierarchy across mixed Verilog and VHDL boundaries.</summary>
+    MixedLanguageTraversal,
+    /// <summary>Immediate read visibility after writes without a delta cycle.</summary>
+    ImmediateSignalVisibility,
+    /// <summary>Value Change Dump (VCD) waveform capture.</summary>
+    VcdCapture,
+    /// <summary>Native timer-driven clock generation (ABI bit 4).</summary>
+    NativeClock,
+    /// <summary>Deterministic simulator wakeup from external threads.</summary>
+    ExternalThreadWakeup,
     /// <summary>Native-paced valid/ready stream driving and capture (ABI bit 7).</summary>
     NativeStreamBridge,
     /// <summary>In-memory simulator state checkpointing and forking via registered provider (ABI bit 8).</summary>
     StateCheckpoint
 }
 
+/// <summary>Capability policy entry describing support status and supporting evidence for a feature.</summary>
+/// <param name="Feature">Evaluated simulator feature.</param>
+/// <param name="Status">Policy support classification for the feature.</param>
+/// <param name="Explanation">Human-readable rationale for the classification.</param>
+/// <param name="Evidence">Reference to documentation, tests, or issues backing the classification.</param>
 public sealed record SimulatorCapability(SimulatorFeature Feature, CapabilityStatus Status,
     string Explanation, string Evidence)
 {
+    /// <summary>True when <see cref="Status"/> is <see cref="CapabilityStatus.Supported"/>.</summary>
     public bool IsSupported => Status == CapabilityStatus.Supported;
 }
 
@@ -26,12 +94,18 @@ public sealed record SimulatorCapability(SimulatorFeature Feature, CapabilitySta
 public sealed class SimulatorCapabilities
 {
     readonly IReadOnlyDictionary<SimulatorFeature, SimulatorCapability> entries;
+    /// <summary>Raw simulator product string reported by the backend.</summary>
     public string Product { get; }
+    /// <summary>Recognized simulator family derived from <see cref="Product"/>.</summary>
     public SimulatorFamily Family { get; }
+    /// <summary>Bitmask of native ABI feature flags advertised by the bridge.</summary>
     public ulong NativeFeatures { get; }
+    /// <summary>Read-only collection of capability entries for all defined features.</summary>
     public IReadOnlyCollection<SimulatorCapability> All { get; }
+    /// <summary>Gets the capability entry for the specified feature.</summary>
     public SimulatorCapability this[SimulatorFeature feature] => entries[feature];
 
+    /// <summary>Throws <see cref="NotSupportedException"/> if the specified feature is not supported.</summary>
     public void Require(SimulatorFeature feature)
     {
         var capability = this[feature];
@@ -39,6 +113,7 @@ public sealed class SimulatorCapabilities
             throw new NotSupportedException($"{feature} is {capability.Status} for '{Product}': {capability.Explanation}");
     }
 
+    /// <summary>Builds the conservative capability policy for a simulator product and native feature mask.</summary>
     public static SimulatorCapabilities Describe(string product, ulong nativeFeatures) => new(product, nativeFeatures);
 
     SimulatorCapabilities(string product, ulong nativeFeatures)

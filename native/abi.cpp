@@ -8,8 +8,8 @@
  * a second scheduler. Borrowed text must be copied before the next native call.
  */
 #include "abi.h"
-#include "upstream/gpi.h"
-#include "upstream/vpi_user.h"
+#include "gpi_abi.h"
+#include "vpi_user.h"
 #include <stdlib.h>
 #include "platform.h"
 #include <stdio.h>
@@ -27,7 +27,7 @@ static_assert(GPI_UNKNOWN == 0 && GPI_MEMORY == 1 && GPI_MODULE == 2 && GPI_ARRA
     GPI_FIXED_STRING == 12 && GPI_GENARRAY == 13 && GPI_PACKAGE == 14 && GPI_PACKED == 15 &&
     GPI_LOGIC == 16 && GPI_LOGIC_ARRAY == 17, "Adapt GPI object types");
 
-// Exact upstream function types avoid signature drift, including native long.
+// Exact standalone adapter function types avoid signature drift, including native long.
 static decltype(&gpi_register_start_of_sim_time_callback) p_gpi_register_start_of_sim_time_callback;
 static decltype(&gpi_register_timed_callback) p_gpi_register_timed_callback;
 static decltype(&gpi_register_value_change_callback) p_gpi_register_value_change_callback;
@@ -66,9 +66,9 @@ static decltype(&gpi_get_signal_type_str) p_gpi_get_signal_type_str;
 static decltype(&gpi_get_definition_name) p_gpi_get_definition_name;
 static decltype(&gpi_get_definition_file) p_gpi_get_definition_file;
 
-/** @brief Return the fixed-width public ABI generation (not the upstream GPI version). */
+/** @brief Return the fixed-width public ABI generation. */
 uint32_t cs_abi_version(void) { return 1; }
-/** @brief Bind every required GPI export; return null or a borrowed diagnostic.
+/** @brief Bind every required simulator adapter export; return null or a borrowed diagnostic.
  * @details Retry is permitted after failure; callers must not use partial bindings.
  * The module is deliberately never unloaded because simulator callbacks and managed
  * delegates may outlive individual tests. Successful binding is simulator-thread-only
@@ -82,12 +82,12 @@ const char *cs_bind_gpi(void) {
     void *loaded = NULL;
 #ifdef _WIN32
     const wchar_t *wide_gpi = _wgetenv(L"CS_GPI_LIBRARY");
-    const wchar_t *target_wide = (wide_gpi && *wide_gpi) ? wide_gpi : L"gpi.dll";
+    const wchar_t *target_wide = (wide_gpi && *wide_gpi) ? wide_gpi : L"sharptestbench_vpi.dll";
     loaded = (void *)LoadLibraryW(target_wide);
     if (!loaded) {
         char utf8_path[256];
         int written = WideCharToMultiByte(CP_UTF8, 0, target_wide, -1, utf8_path, static_cast<int>(sizeof utf8_path), nullptr, nullptr);
-        const char *display_path = written > 0 ? utf8_path : "gpi.dll";
+        const char *display_path = written > 0 ? utf8_path : "sharptestbench_vpi.dll";
         snprintf(error, sizeof error, "%s: %s", display_path, dlerror());
         return error;
     }
@@ -95,9 +95,9 @@ const char *cs_bind_gpi(void) {
     const char *gpi_path = getenv("CS_GPI_LIBRARY");
     if (!gpi_path || !*gpi_path) {
 #if defined(__APPLE__)
-        gpi_path = "libgpi.dylib";
+        gpi_path = "libsharptestbench_vpi.dylib";
 #else
-        gpi_path = "libgpi.so";
+        gpi_path = "libsharptestbench_vpi.so";
 #endif
     }
     loaded = dlopen(gpi_path, RTLD_NOW | RTLD_LOCAL);

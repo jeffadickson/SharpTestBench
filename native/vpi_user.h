@@ -842,9 +842,6 @@ typedef struct t_cb_data
 
 /************************* FUNCTION DECLARATIONS **************************/
 
-/* Include compatibility mode macro definitions. */
-#include "vpi_compatibility.h"
-
 /* callback related */
 
 XXTERN vpiHandle  vpi_register_cb     PROTO_PARAMS((p_cb_data cb_data_p));
