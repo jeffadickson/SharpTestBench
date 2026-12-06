@@ -852,12 +852,7 @@ public sealed class TileLinkCMaster : IDisposable
             }
             bus.DReady.Write(false);
 
-            BlockPermissions[blockAddress] = prune switch
-            {
-                TileLinkShrinkPermissions.TtoB => TileLinkCapPermissions.ToB,
-                TileLinkShrinkPermissions.TtoN or TileLinkShrinkPermissions.BtoN => TileLinkCapPermissions.ToN,
-                _ => TileLinkCapPermissions.ToN
-            };
+            BlockPermissions[blockAddress] = (TileLinkCapPermissions)TileLinkCCore.__default.PermAfterPrune((int)prune);
         }
         finally { adMutex.Release(); }
     }
@@ -902,15 +897,7 @@ public sealed class TileLinkCMaster : IDisposable
                 ulong addr = bus.BAddress.ReadUInt64();
 
                 BlockPermissions.TryGetValue(addr, out var current);
-                var shrink = (current, bCap) switch
-                {
-                    (TileLinkCapPermissions.ToT, TileLinkCapPermissions.ToB) => TileLinkShrinkPermissions.TtoB,
-                    (TileLinkCapPermissions.ToT, TileLinkCapPermissions.ToN) => TileLinkShrinkPermissions.TtoN,
-                    (TileLinkCapPermissions.ToB, TileLinkCapPermissions.ToN) => TileLinkShrinkPermissions.BtoN,
-                    (TileLinkCapPermissions.ToT, TileLinkCapPermissions.ToT) => TileLinkShrinkPermissions.TtoT,
-                    (TileLinkCapPermissions.ToB, TileLinkCapPermissions.ToB) => TileLinkShrinkPermissions.BtoB,
-                    _ => TileLinkShrinkPermissions.NtoN
-                };
+                var shrink = (TileLinkShrinkPermissions)TileLinkCCore.__default.ComputeProbeShrink((int)current, (int)bCap);
                 byte[]? dirty = GetDirtyBlock?.Invoke(addr);
                 var cop = dirty is not null ? TileLinkCOpcode.ProbeAckData : TileLinkCOpcode.ProbeAck;
                 await SendCAsync(cop, shrink, bSize, addr, dirty, ct);
@@ -1069,7 +1056,7 @@ public sealed class TileLinkCSlave : IDisposable
                 if (op is TileLinkFullAOpcode.AcquireBlock or TileLinkFullAOpcode.AcquirePerm)
                 {
                     var grow = (TileLinkGrowPermissions)param;
-                    var granted = grow == TileLinkGrowPermissions.NtoB ? TileLinkCapPermissions.ToB : TileLinkCapPermissions.ToT;
+                    var granted = (TileLinkCapPermissions)TileLinkCCore.__default.GrowTargetCap((int)grow);
                     uint sink = nextSink++;
                     int totalBytes = 1 << aSize;
                     if (op == TileLinkFullAOpcode.AcquireBlock)

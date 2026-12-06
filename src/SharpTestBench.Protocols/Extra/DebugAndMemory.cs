@@ -73,64 +73,22 @@ public sealed class JtagBus
 /// <summary>IEEE 1149.1 JTAG TAP FSM transition helper.</summary>
 public static class JtagTapTransitions
 {
-    static readonly (JtagTapState Tms0, JtagTapState Tms1)[] Table =
-    [
-        /* TestLogicReset */ (JtagTapState.RunTestIdle,  JtagTapState.TestLogicReset),
-        /* RunTestIdle    */ (JtagTapState.RunTestIdle,  JtagTapState.SelectDrScan),
-        /* SelectDrScan   */ (JtagTapState.CaptureDr,    JtagTapState.SelectIrScan),
-        /* CaptureDr      */ (JtagTapState.ShiftDr,      JtagTapState.Exit1Dr),
-        /* ShiftDr        */ (JtagTapState.ShiftDr,      JtagTapState.Exit1Dr),
-        /* Exit1Dr        */ (JtagTapState.PauseDr,      JtagTapState.UpdateDr),
-        /* PauseDr        */ (JtagTapState.PauseDr,      JtagTapState.Exit2Dr),
-        /* Exit2Dr        */ (JtagTapState.ShiftDr,      JtagTapState.UpdateDr),
-        /* UpdateDr       */ (JtagTapState.RunTestIdle,  JtagTapState.SelectDrScan),
-        /* SelectIrScan   */ (JtagTapState.CaptureIr,    JtagTapState.TestLogicReset),
-        /* CaptureIr      */ (JtagTapState.ShiftIr,      JtagTapState.Exit1Ir),
-        /* ShiftIr        */ (JtagTapState.ShiftIr,      JtagTapState.Exit1Ir),
-        /* Exit1Ir        */ (JtagTapState.PauseIr,      JtagTapState.UpdateIr),
-        /* PauseIr        */ (JtagTapState.PauseIr,      JtagTapState.Exit2Ir),
-        /* Exit2Ir        */ (JtagTapState.ShiftIr,      JtagTapState.UpdateIr),
-        /* UpdateIr       */ (JtagTapState.RunTestIdle,  JtagTapState.SelectDrScan)
-    ];
-
     /// <summary>Computes the next <see cref="JtagTapState"/> given <paramref name="current"/> and <paramref name="tms"/>.</summary>
     public static JtagTapState Next(JtagTapState current, bool tms)
-        => tms ? Table[(int)current].Tms1 : Table[(int)current].Tms0;
+    {
+        if ((uint)current >= 16U)
+            throw new ArgumentOutOfRangeException(nameof(current));
+        return (JtagTapState)JtagTapCore.__default.Next((int)current, tms);
+    }
 
     /// <summary>Computes a shortest sequence of TMS bits moving from <paramref name="from"/> to <paramref name="to"/>.</summary>
     public static bool[] ShortestPath(JtagTapState from, JtagTapState to)
     {
-        if (from == to) return [];
-        var prev = new (int Parent, bool Bit)[16];
-        Array.Fill(prev, (-1, false));
-        var visited = new bool[16];
-        var q = new Queue<JtagTapState>();
-        visited[(int)from] = true;
-        q.Enqueue(from);
-        while (q.Count > 0)
-        {
-            var cur = q.Dequeue();
-            if (cur == to) break;
-            foreach (bool bit in new[] { false, true })
-            {
-                var nxt = Next(cur, bit);
-                if (!visited[(int)nxt])
-                {
-                    visited[(int)nxt] = true;
-                    prev[(int)nxt] = ((int)cur, bit);
-                    q.Enqueue(nxt);
-                }
-            }
-        }
-        var path = new List<bool>();
-        int p = (int)to;
-        while (p != (int)from)
-        {
-            path.Add(prev[p].Bit);
-            p = prev[p].Parent;
-        }
-        path.Reverse();
-        return [.. path];
+        if ((uint)from >= 16U)
+            throw new ArgumentOutOfRangeException(nameof(from));
+        if ((uint)to >= 16U)
+            throw new ArgumentOutOfRangeException(nameof(to));
+        return JtagTapCore.__default.ShortestPath((int)from, (int)to).CloneAsArray();
     }
 }
 
@@ -433,57 +391,23 @@ public sealed class CanFrame
 
     /// <summary>Computes classic CAN CRC-15 over <paramref name="bits"/> (MSB-first stream up to CRC field).</summary>
     public static ushort ComputeCrc15(ReadOnlySpan<bool> bits)
-    {
-        uint crc = 0;
-        for (int i = 0; i < bits.Length; i++)
-        {
-            bool crcNext = bits[i] ^ ((crc & 0x4000U) != 0);
-            crc = (crc << 1) & 0x7FFFU;
-            if (crcNext) crc ^= 0x4599U;
-        }
-        return (ushort)crc;
-    }
+        => CanCore.__default.ComputeCrc15(Dafny.Sequence<bool>.FromArray(bits.ToArray()));
 
     /// <summary>Computes CAN-FD CRC-17 (&lt;= 16B) or CRC-21 (&gt; 16B) over <paramref name="bits"/> (stuffed stream including stuff bits per ISO 11898-1).</summary>
     public static uint ComputeFdCrc(ReadOnlySpan<bool> bits, bool useCrc21)
-    {
-        int width = useCrc21 ? 21 : 17;
-        uint mask = (1U << width) - 1U;
-        uint topBit = 1U << (width - 1);
-        uint poly = useCrc21 ? 0x102899U : 0x1685BU;
-        uint crc = 1U << (width - 1); // Non-zero initial seed for FD CRC
-        for (int i = 0; i < bits.Length; i++)
-        {
-            bool nxt = bits[i] ^ ((crc & topBit) != 0);
-            crc = (crc << 1) & mask;
-            if (nxt) crc ^= poly;
-        }
-        return crc;
-    }
+        => CanCore.__default.ComputeFdCrc(Dafny.Sequence<bool>.FromArray(bits.ToArray()), useCrc21);
 
     internal static List<bool> BitStuff(ReadOnlySpan<bool> bits)
     {
-        var stuffed = new List<bool>(bits.Length + bits.Length / 4);
-        bool last = false;
-        int run = 0;
-        for (int i = 0; i < bits.Length; i++)
-        {
-            bool b = bits[i];
-            stuffed.Add(b);
-            if (i == 0 || b != last) { last = b; run = 1; }
-            else
-            {
-                run++;
-                if (run == 5)
-                {
-                    bool stuff = !b;
-                    stuffed.Add(stuff);
-                    last = stuff;
-                    run = 1;
-                }
-            }
-        }
-        return stuffed;
+        var seq = CanCore.__default.BitStuff(Dafny.Sequence<bool>.FromArray(bits.ToArray()));
+        return new List<bool>(seq.Elements);
+    }
+
+    internal static bool TryBitDestuff(ReadOnlySpan<bool> stuffed, out List<bool> raw)
+    {
+        CanCore.__default.BitDestuff(Dafny.Sequence<bool>.FromArray(stuffed.ToArray()), out bool ok, out var seq);
+        raw = ok ? new List<bool>(seq.Elements) : [];
+        return ok;
     }
 }
 
@@ -949,65 +873,21 @@ public static class UsbPacket
 {
     /// <summary>Computes USB CRC-5 over an 11-bit token payload (addr + endpoint).</summary>
     public static byte ComputeCrc5(ushort token11)
-    {
-        uint crc = 0x1F;
-        for (int i = 0; i < 11; i++)
-        {
-            bool bit = ((token11 >> i) & 1) != 0;
-            bool inv = bit ^ ((crc & 0x10U) != 0);
-            crc = (crc << 1) & 0x1FU;
-            if (inv) crc ^= 0x05U;
-        }
-        uint rev = 0;
-        for (int i = 0; i < 5; i++)
-            if (((crc >> (4 - i)) & 1U) != 0) rev |= 1U << i;
-        return (byte)(rev ^ 0x1FU);
-    }
+        => UsbCore.__default.ComputeCrc5((ushort)(token11 & 0x7FFU));
 
     /// <summary>Computes USB CRC-16 over packet payload bytes.</summary>
     public static ushort ComputeCrc16(ReadOnlySpan<byte> data)
-    {
-        uint crc = 0xFFFF;
-        for (int idx = 0; idx < data.Length; idx++)
-        {
-            byte b = data[idx];
-            for (int bit = 0; bit < 8; bit++)
-            {
-                bool dBit = ((b >> bit) & 1) != 0;
-                bool xorFlag = dBit ^ ((crc & 0x8000U) != 0);
-                crc = (crc << 1) & 0xFFFFU;
-                if (xorFlag) crc ^= 0x8005U;
-            }
-        }
-        uint rev = 0;
-        for (int i = 0; i < 16; i++)
-            if (((crc >> (15 - i)) & 1U) != 0) rev |= 1U << i;
-        return (ushort)(rev ^ 0xFFFFU);
-    }
+        => UsbCore.__default.ComputeCrc16(Dafny.Sequence<byte>.FromArray(data.ToArray()));
 
     /// <summary>Encodes LSB-first packet bytes into 6-ones bit-stuffed NRZI levels (idle J=true).</summary>
     public static bool[] EncodeNrzi(ReadOnlySpan<byte> bytes)
+        => [.. UsbCore.__default.EncodeNrziBytes(Dafny.Sequence<byte>.FromArray(bytes.ToArray())).Elements];
+
+    internal static bool TryDecodeNrzi(ReadOnlySpan<bool> nrzi, out byte[] bytes)
     {
-        var stuffed = new List<bool>(bytes.Length * 9);
-        int ones = 0;
-        for (int i = 0; i < bytes.Length; i++)
-        {
-            for (int b = 0; b < 8; b++)
-            {
-                bool bit = ((bytes[i] >> b) & 1) != 0;
-                stuffed.Add(bit);
-                if (bit) { ones++; if (ones == 6) { stuffed.Add(false); ones = 0; } }
-                else ones = 0;
-            }
-        }
-        bool[] nrzi = new bool[stuffed.Count];
-        bool state = true;
-        for (int i = 0; i < stuffed.Count; i++)
-        {
-            if (!stuffed[i]) state = !state; // NRZI transitions on 0
-            nrzi[i] = state;
-        }
-        return nrzi;
+        UsbCore.__default.DecodeNrziBytes(Dafny.Sequence<bool>.FromArray(nrzi.ToArray()), out bool ok, out var seq);
+        bytes = ok ? [.. seq.Elements] : [];
+        return ok;
     }
 
     /// <summary>Builds a 3-byte USB Token packet (<c>OUT</c>, <c>IN</c>, <c>SETUP</c>).</summary>
@@ -1886,15 +1766,7 @@ public sealed class HyperBusMaster
     }
 
     internal static ulong BuildCa(bool isRead, bool registerSpace, bool linearBurst, ulong halfWordAddress)
-    {
-        ulong ca = 0;
-        if (isRead) ca |= 1UL << 47;
-        if (registerSpace) ca |= 1UL << 46;
-        if (linearBurst) ca |= 1UL << 45;
-        ca |= ((halfWordAddress >> 3) & 0x1FFF_FFFFUL) << 16;
-        ca |= halfWordAddress & 0x7UL;
-        return ca;
-    }
+        => HyperBusCaCore.__default.PackCa(isRead, registerSpace, linearBurst, halfWordAddress);
 }
 
 /// <summary>Behavioral HyperBus HyperRAM/HyperFlash slave model supporting memory and register space DDR transactions.</summary>
@@ -1967,9 +1839,10 @@ public sealed class HyperBusSlave : IDisposable
                         caBytes++;
                         if (caBytes == 6)
                         {
-                            isRead = ((ca >> 47) & 1UL) != 0;
-                            regSpace = ((ca >> 46) & 1UL) != 0;
-                            hwAddr = (((ca >> 16) & 0x1FFF_FFFFUL) << 3) | (ca & 0x7UL);
+                            var caFields = HyperBusCaCore.__default.UnpackCa(ca);
+                            isRead = caFields.dtor_isRead;
+                            regSpace = caFields.dtor_registerSpace;
+                            hwAddr = caFields.dtor_halfWordAddress;
                             if (!isRead && regSpace) latHalfCycles = 0;
                         }
                     }

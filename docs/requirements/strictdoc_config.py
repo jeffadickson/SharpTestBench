@@ -34,7 +34,9 @@ def create_config() -> ProjectConfig:
             "tests/SharpTestBench.Tests/FlagshipFeatureTests.cs",
             "tests/SharpTestBench.Tests/ExtendedFlagshipTests.cs",
             "tests/SharpTestBench.Tests/Protocol*.cs",
+            "tests/SharpTestBench.Tests/FormalDifferentialTests.cs",
             "tests/ProtocolRtlIntegration/**",
+            "formal/**",
             "tests/SharpTestBench.Generators.Tests/RegisterAndStructGeneratorTests.cs",
             "tests/SharpTestBench.Generators.Tests/RtlPortGeneratorTests.cs",
             "tests/SharpTestBench.TestingPlatform.Tests/**",
@@ -70,5 +72,5 @@ def create_config() -> ProjectConfig:
             "tools/Check-RequirementsExport.ps1",
             "tests/SharpTestBench.Process.Mutation.Tests/**",
         ],
-        exclude_source_paths=["**/bin/**", "**/obj/**"],
+        exclude_source_paths=["**/bin/**", "**/obj/**", "formal/lean/.lake/**"],
     )

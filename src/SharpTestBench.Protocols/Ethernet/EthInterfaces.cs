@@ -989,6 +989,7 @@ public sealed class XgmiiSource : IDisposable
         int dic = 0;
         int minNextStartLane = 0;
         int idleRun = IfgBytes;
+        int targetIfg = IfgBytes;
 
         while (!ct.IsCancellationRequested)
         {
@@ -999,6 +1000,7 @@ public sealed class XgmiiSource : IDisposable
                 dic = 0;
                 minNextStartLane = 0;
                 idleRun = IfgBytes;
+                targetIfg = IfgBytes;
                 await clock.RisingEdgeAsync(ct);
                 continue;
             }
@@ -1008,6 +1010,7 @@ public sealed class XgmiiSource : IDisposable
                 DriveIdle();
                 active = false;
                 idleRun = IfgBytes;
+                targetIfg = IfgBytes;
                 var arr = idleWaiters.ToArray(); idleWaiters.Clear();
                 foreach (var w in arr) w.TrySetResult();
                 await clock.RisingEdgeAsync(ct);
@@ -1017,8 +1020,8 @@ public sealed class XgmiiSource : IDisposable
             var frame = queue.Dequeue();
             active = true;
             int startLane = (lanes == 8 && EnableDic && minNextStartLane == 4) ? 4 : 0;
-            // Ensure at least IfgBytes - dic gap before starting.
-            while (idleRun + startLane < IfgBytes)
+            // Ensure at least targetIfg (IfgBytes - dic credit) gap before starting.
+            while (idleRun + startLane < targetIfg)
             {
                 DriveIdle();
                 await clock.RisingEdgeAsync(ct);
@@ -1060,26 +1063,47 @@ public sealed class XgmiiSource : IDisposable
 
             int endLane = (startLane + frame.Data.Length) % lanes;
             int trailingIdles = endLane == 0 ? 0 : lanes - endLane;
-            dic += trailingIdles;
-            if (lanes == 8 && EnableDic && dic >= 4 && trailingIdles < IfgBytes)
+            idleRun = trailingIdles;
+
+            if (lanes == 8 && EnableDic && IfgBytes is >= 12 and <= 1024)
             {
-                minNextStartLane = 4;
-                dic -= 4;
+                XgmiiDicCore.__default.StepDic(dic, frame.Data.Length, IfgBytes, out dic, out int actualIfg, out _);
+                minNextStartLane = ((startLane + frame.Data.Length + actualIfg) % 8 == 4) ? 4 : 0;
+                targetIfg = actualIfg;
+                while (idleRun + minNextStartLane < targetIfg)
+                {
+                    DriveIdle();
+                    await clock.RisingEdgeAsync(ct);
+                    idleRun += lanes;
+                }
             }
             else
             {
-                minNextStartLane = 0;
-            }
-            idleRun = trailingIdles;
-
-            // Emit full IFG cycles before next frame.
-            while (idleRun < IfgBytes - 3)
-            {
-                DriveIdle();
-                await clock.RisingEdgeAsync(ct);
-                idleRun += lanes;
+                dic += trailingIdles;
+                if (lanes == 8 && EnableDic && dic >= 4 && trailingIdles < IfgBytes)
+                {
+                    minNextStartLane = 4;
+                    dic -= 4;
+                }
+                else
+                {
+                    minNextStartLane = 0;
+                }
+                targetIfg = IfgBytes;
+                while (idleRun < IfgBytes - 3)
+                {
+                    DriveIdle();
+                    await clock.RisingEdgeAsync(ct);
+                    idleRun += lanes;
+                }
             }
         }
+    }
+
+    internal static (int NextDic, int ActualIfg, int NextStartLane) StepDicVerified(int dic, int frameLen, int nominalIfg)
+    {
+        XgmiiDicCore.__default.StepDic(dic, frameLen, nominalIfg, out int nextDic, out int actualIfg, out int nextStartLane);
+        return (nextDic, actualIfg, nextStartLane);
     }
 
     /// <inheritdoc />

@@ -86,6 +86,26 @@ public sealed class Axi4ProtocolChecker
     public void CheckAddressPhase(string channel, ulong address, int beatCount, int sizeLog2, Axi4BurstType burst, int busBytes)
     {
         int beatBytes = 1 << sizeLog2;
+        if (sizeLog2 is >= 0 and <= 12 && beatCount >= 1)
+        {
+            int mask = Axi4Core.__default.CheckAddressPhaseMask(address, beatCount, sizeLog2, (int)burst, busBytes);
+            if ((mask & 1) != 0)
+                violations.Add(new("AXI4-LEN", $"{channel}: beat count {beatCount} out of legal range 1..256."));
+            if ((mask & 2) != 0)
+                violations.Add(new("AXI4-SIZE", $"{channel}: transfer size {beatBytes}B exceeds bus width {busBytes}B."));
+            if ((mask & 4) != 0)
+                violations.Add(new("AXI4-WRAP-LEN", $"{channel}: WRAP burst length {beatCount} must be 2, 4, 8, or 16."));
+            if ((mask & 8) != 0)
+                violations.Add(new("AXI4-WRAP-ALIGN", $"{channel}: WRAP start address 0x{address:X} is not aligned to {beatBytes}B."));
+            if ((mask & 16) != 0)
+            {
+                ulong alignedStart = (address / (ulong)beatBytes) * (ulong)beatBytes;
+                ulong endAddr = alignedStart + ((ulong)beatCount * (ulong)beatBytes) - 1;
+                violations.Add(new("AXI4-4KB", $"{channel}: INCR burst 0x{address:X}..0x{endAddr:X} crosses a 4KB boundary."));
+            }
+            return;
+        }
+
         if (beatCount < 1 || beatCount > 256)
             violations.Add(new("AXI4-LEN", $"{channel}: beat count {beatCount} out of legal range 1..256."));
         if (beatBytes > busBytes)
@@ -226,6 +246,9 @@ public static class Axi4Addressing
     /// <summary>Computes the byte address for beat index <paramref name="beatIndex"/> of an AXI4 burst.</summary>
     public static ulong ComputeBeatAddress(ulong startAddress, int beatIndex, int beatCount, int sizeLog2, Axi4BurstType burst)
     {
+        if (sizeLog2 is >= 0 and <= 12 && beatIndex >= 0 && beatCount >= 1)
+            return Axi4Core.__default.ComputeBeatAddress(startAddress, beatIndex, beatCount, sizeLog2, (int)burst);
+
         ulong beatBytes = 1UL << sizeLog2;
         if (burst == Axi4BurstType.Fixed) return startAddress;
         ulong alignedStart = (startAddress / beatBytes) * beatBytes;

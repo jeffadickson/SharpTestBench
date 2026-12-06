@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../SharpTestBench/SharpTestBench.csproj" />
+    <InternalsVisibleTo Include="SharpTestBench.Tests" />
   </ItemGroup>
 </Project>

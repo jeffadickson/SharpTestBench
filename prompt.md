@@ -2,6 +2,25 @@
 
 Read this file at the start of every new chat, Codex session, or VS Code agent session. Before EVERY commit, update this file with the actual current work, validation, remaining tasks and delivery state. Commit the updated prompt with the work. Do not merely change a timestamp or copy old results as fresh validation.
 
+## Formal Verification of `SharpTestBench.Protocols` with Dafny 4.11 + Lean 4.36 (`STB-FLG-024`–`STB-FLG-026`, 2026-12-05)
+
+Base commit on `main`: `08dc28f`. This change set extracts and formally verifies the pure algorithmic, codec, routing, address-translation, and coherence state-machine cores of `SharpTestBench.Protocols` using **Dafny 4.11.0** (`formal/dafny/*.dfy`) and **Lean 4.36.0** (`formal/lean/SharpTestBenchFormal/*.lean`) behind a zero-NuGet internal C# kernel layer (`src/SharpTestBench.Protocols/Verified/DafnyRuntimeShim.cs`, `VerifiedKernels.g.cs`) while preserving 100% public API compatibility and `CS1591` / `TreatWarningsAsErrors=true`:
+- **Milestone 1 (`STB-FLG-024`)**: `AddressSpaceCore` + `AddressSpace.lean` (`AddressSpace`, `MemoryWindow`, `MemoryPool`), `JtagTapCore` + `JtagTap.lean` (`JtagTapTransitions`), and `HyperBusCaCore` + `HyperBusCa.lean` (`HyperBusMaster`, `HyperBusSlave`).
+- **Milestone 2 (`STB-FLG-025`)**: `Axi4Core` + `Axi4.lean` (`Axi4Full.cs`, `AxiExtended.cs`) and `PcieCore` + `Pcie.lean` (`PcieTypes.cs`, `PcieConfigSpace.cs`, `PcieCore.cs`).
+- **Milestone 3 (`STB-FLG-026`)**: `TileLinkCCore` + `TileLinkC.lean` (`TileLinkExtended.cs`), `XgmiiDicCore` + `XgmiiDic.lean` (`EthInterfaces.cs`), `CanCore` + `Can.lean` (`CanFrame`), and `UsbCore` + `Usb.lean` (`UsbPacket`), plus differential Lean 4 oracle (`OracleMain.lean` -> `stb_oracle.exe`) and `tests/SharpTestBench.Tests/FormalDifferentialTests.cs`.
+- **StrictDoc & Docs**: Added `STB-FLG-024`–`STB-FLG-026` to `docs/requirements/flagship.sdoc`, registered `formal/**` and `FormalDifferentialTests.cs` in `docs/requirements/strictdoc_config.py`, and documented pinned tools/theorems in `formal/README.md`.
+- **Windows VPI Fixes**: Added `RTLD_GLOBAL` (`native/platform.h`), `-DPLI_DLLISPEC=` / `-lvpi -Wl,-u,vpip_set_callback -Wl,--export-all-symbols` (`tools/SharpTestBench.Tools/NativeBuildCommand.cs`), and staged `CS_GPI_LIBRARY` update (`tools/SharpTestBench.Tools/LegacyRunCommand.cs`).
+
+Validation executed in this Windows host (Dafny `4.11.0`, Z3 `5.5.0`, Lean `v4.36.0` / Lake `5.0.0`, MSYS2 UCRT64 `iverilog` / `g++`):
+- `powershell -NoProfile -ExecutionPolicy Bypass -File formal/scripts/translate_dafny.ps1`: PASS (**222 verified obligations, 0 errors** across 9 modules; 0 `{:verify false}`, 0 `assume`).
+- `lake build` (`36 jobs`) & `lake env lean SharpTestBenchFormal/AxiomAudit.lean`: PASS (`0 errors`, `0 sorry`, `0` custom axioms).
+- `dotnet build SharpTestBench.slnx -c Release -p:RestoreLockedMode=true --disable-build-servers -m:2`: PASS (**0 Warning(s), 0 Error(s)**).
+- `dotnet run --project tests/SharpTestBench.Tests -c Release --no-build`: PASS (**717/717 passed**, 0 errors, 0 failed, 0 skipped; includes `FormalDifferentialTests` + `stb_oracle.exe`).
+- `dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- documentation --managed-only`: PASS (`C# XML valid; 0 existing undocumented public members; 0 backlog entries resolved.`).
+- Live Icarus Verilog VPI RTL integration (`native-build` + `ProtocolRtlIntegration`):
+  - `AxiLiteRtl_DrivesAxiMemory`: PASS (`CS_TEST passed AxiLiteRtl_DrivesAxiMemory steps=256 seed=1`, 1 passed, 0 failed).
+  - `AxisRtl_DrivesForencichAxisRegister`: PASS (`CS_TEST passed AxisRtl_DrivesForencichAxisRegister steps=156 seed=3`, 1 passed, 0 failed).
+
 ## Full `cocotbext-*` Protocol Parity, SoC/FPGA/Debug/Memory VIP Suite, DirectSim/VPI Auto-Wiring, and Live Icarus RTL Integration (2026-12-05)
 
 Base commit on `main`: `eb83008`. This commit builds on top of the zero-cocotb/zero-Python baseline (`STB-FLG-018`) to deliver complete C# parity with Alex Forencich's `cocotbext-*` ecosystems plus SoC, debug, field, and memory VIPs in `SharpTestBench.Protocols` (`STB-FLG-019`–`STB-FLG-023`), all compiling with `CS1591` & `TreatWarningsAsErrors=true` across `net10.0;net11.0`:

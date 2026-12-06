@@ -176,6 +176,24 @@ public class PcieFunction
         var pcieCap = Config.GetCapability<PcieExpressCapability>();
         int mps = pcieCap?.MaxPayloadSize ?? 128;
 
+        if (mps is >= 1 and <= 4096 && address <= ulong.MaxValue - (ulong)data.Length)
+        {
+            var chunks = PcieCore.__default.SplitPayload(address, data.Length, mps);
+            foreach (var c in chunks.Elements)
+            {
+                var req = new Tlp
+                {
+                    FmtType = c.dtor_addr > uint.MaxValue ? TlpType.MWr64 : TlpType.MWr32,
+                    Address = c.dtor_addr,
+                    RequesterId = Id,
+                    Tag = AllocTag()
+                };
+                req.SetPayloadBytes(data.Span.Slice(c.dtor_offset, c.dtor_length), c.dtor_addr);
+                await SendUpstreamAsync(req);
+            }
+            return;
+        }
+
         int pos = 0;
         while (pos < data.Length)
         {
@@ -644,22 +662,15 @@ public sealed class PcieSwitch
                 await SendUrCompletionAsync(UpstreamPort, tlp);
                 return;
             }
-            foreach (var dn in downstreamPorts)
+            PcieCore.__default.RouteCfgFromUpstream(targetBus, tlp.CompleterId.Device, BuildBridgePorts(), out int action, out int portIdx, out bool fwdIsType0);
+            if (action == 1 && portIdx >= 0)
             {
-                var cfg = dn.BridgeConfig!;
-                if (cfg.SecondaryBus != 0 && targetBus >= cfg.SecondaryBus && targetBus <= cfg.SubordinateBus && dn.Peer is not null)
-                {
-                    var forwarded = targetBus == cfg.SecondaryBus
-                        ? CloneWithType(tlp, tlp.FmtType == TlpType.CfgRd1 ? TlpType.CfgRd0 : TlpType.CfgWr0)
-                        : tlp;
-                    if (forwarded.FmtType is TlpType.CfgRd0 or TlpType.CfgWr0 && forwarded.CompleterId.Device != 0)
-                    {
-                        await SendUrCompletionAsync(UpstreamPort, tlp);
-                        return;
-                    }
-                    await dn.SendTlpAsync(forwarded);
-                    return;
-                }
+                var dn = downstreamPorts[portIdx];
+                var forwarded = fwdIsType0
+                    ? CloneWithType(tlp, tlp.FmtType == TlpType.CfgRd1 ? TlpType.CfgRd0 : TlpType.CfgWr0)
+                    : tlp;
+                await dn.SendTlpAsync(forwarded);
+                return;
             }
             await SendUrCompletionAsync(UpstreamPort, tlp);
             return;
@@ -716,26 +727,37 @@ public sealed class PcieSwitch
             await UpstreamPort.SendTlpAsync(tlp);
     }
 
+    Dafny.ISequence<PcieCore._IBridgePort> BuildBridgePorts()
+    {
+        var arr = new PcieCore._IBridgePort[downstreamPorts.Count];
+        for (int i = 0; i < downstreamPorts.Count; i++)
+        {
+            var dn = downstreamPorts[i];
+            var cfg = dn.BridgeConfig!;
+            arr[i] = PcieCore.BridgePort.create(
+                cfg.SecondaryBus,
+                cfg.SubordinateBus,
+                dn.Peer is not null,
+                (cfg.Command & PcieCommandFlags.IoSpace) != 0,
+                (cfg.Command & PcieCommandFlags.MemorySpace) != 0,
+                cfg.IoBase,
+                cfg.IoLimit,
+                cfg.MemBase,
+                cfg.MemLimit,
+                cfg.PrefetchMemBase,
+                cfg.PrefetchMemLimit);
+        }
+        return Dafny.Sequence<PcieCore._IBridgePort>.FromArray(arr);
+    }
+
     async Task<bool> RouteDownstreamMemoryOrIoAsync(PciePort? excludePort, Tlp tlp)
     {
-        foreach (var dn in downstreamPorts)
+        int excludeIdx = excludePort is null ? -1 : downstreamPorts.IndexOf(excludePort);
+        int portIdx = PcieCore.__default.RouteMemOrIo(tlp.Address, tlp.IsIo, tlp.IsMemory, excludeIdx, BuildBridgePorts());
+        if (portIdx >= 0)
         {
-            if (dn == excludePort || dn.Peer is null) continue;
-            var cfg = dn.BridgeConfig!;
-            bool match = false;
-            if (tlp.IsIo && (cfg.Command & PcieCommandFlags.IoSpace) != 0)
-                match = tlp.Address >= cfg.IoBase && tlp.Address <= cfg.IoLimit;
-            else if (tlp.IsMemory && (cfg.Command & PcieCommandFlags.MemorySpace) != 0)
-            {
-                bool mem32Hit = tlp.Address >= cfg.MemBase && tlp.Address <= cfg.MemLimit;
-                bool prefHit = cfg.PrefetchMemBase <= cfg.PrefetchMemLimit && tlp.Address >= cfg.PrefetchMemBase && tlp.Address <= cfg.PrefetchMemLimit;
-                match = mem32Hit || prefHit;
-            }
-            if (match)
-            {
-                await dn.SendTlpAsync(tlp);
-                return true;
-            }
+            await downstreamPorts[portIdx].SendTlpAsync(tlp);
+            return true;
         }
         return false;
     }

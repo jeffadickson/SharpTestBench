@@ -490,16 +490,16 @@ public sealed class PcieConfigSpace
     public byte SubordinateBus { get => data[0x1A]; set => data[0x1A] = value; }
 
     /// <summary>Type 1 Bridge 32-bit I/O window base.</summary>
-    public uint IoBase { get => (((uint)(data[0x1C] & 0xF0) << 8) | ((uint)BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(0x30, 2)) << 16)); set { data[0x1C] = (byte)((value >> 8) & 0xF0 | 1); BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(0x30, 2), (ushort)(value >> 16)); } }
+    public uint IoBase { get => PcieCore.__default.DecodeIoBase4Kb(data[0x1C], BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(0x30, 2))); set { data[0x1C] = (byte)((value >> 8) & 0xF0 | 1); BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(0x30, 2), (ushort)(value >> 16)); } }
 
     /// <summary>Type 1 Bridge 32-bit I/O window limit.</summary>
-    public uint IoLimit { get => (((uint)(data[0x1D] & 0xF0) << 8) | ((uint)BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(0x32, 2)) << 16) | 0xFFFU); set { data[0x1D] = (byte)((value >> 8) & 0xF0 | 1); BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(0x32, 2), (ushort)(value >> 16)); } }
+    public uint IoLimit { get => PcieCore.__default.DecodeIoLimit4Kb(data[0x1D], BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(0x32, 2))); set { data[0x1D] = (byte)((value >> 8) & 0xF0 | 1); BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(0x32, 2), (ushort)(value >> 16)); } }
 
     /// <summary>Type 1 Bridge Non-Prefetchable Memory window base.</summary>
-    public uint MemBase { get => (uint)(BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(0x20, 2)) & 0xFFF0) << 16; set => BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(0x20, 2), (ushort)((value >> 16) & 0xFFF0)); }
+    public uint MemBase { get => PcieCore.__default.DecodeMemBase1Mb(BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(0x20, 2))); set => BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(0x20, 2), (ushort)((value >> 16) & 0xFFF0)); }
 
     /// <summary>Type 1 Bridge Non-Prefetchable Memory window limit.</summary>
-    public uint MemLimit { get => ((uint)(BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(0x22, 2)) & 0xFFF0) << 16) | 0xFFFFFU; set => BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(0x22, 2), (ushort)((value >> 16) & 0xFFF0)); }
+    public uint MemLimit { get => PcieCore.__default.DecodeMemLimit1Mb(BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(0x22, 2))); set => BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(0x22, 2), (ushort)((value >> 16) & 0xFFF0)); }
 
     /// <summary>Type 1 Bridge 64-bit Prefetchable Memory window base.</summary>
     public ulong PrefetchMemBase

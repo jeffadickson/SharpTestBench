@@ -312,13 +312,10 @@ internal static class AxiBurstSplitter
             for (int b = 0; b < beatCount; b++)
             {
                 ulong beatAddr = Axi4Addressing.ComputeBeatAddress(curAddr, b, beatCount, sizeLog2, options.Burst);
-                ulong beatAligned = (beatAddr / (ulong)beatBytes) * (ulong)beatBytes;
-                ulong busBase = (beatAddr / (ulong)busBytes) * (ulong)busBytes;
 
                 BigInteger word = BigInteger.Zero;
                 BigInteger strb = BigInteger.Zero;
-                int startLane = (int)(beatAddr - busBase);
-                int endBeatLane = (int)((beatAligned + (ulong)beatBytes) - busBase);
+                Axi4Core.__default.NarrowLaneRange(beatAddr, sizeLog2, busBytes, out int startLane, out int endBeatLane);
                 for (int lane = startLane; lane < endBeatLane && segPos < pos + segBytes; lane++)
                 {
                     byte val = data[segPos++];

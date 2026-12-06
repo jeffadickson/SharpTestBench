@@ -5,3 +5,4 @@ build/
 *.so
 *.vvp
 *.vcd
+formal/lean/.lake/

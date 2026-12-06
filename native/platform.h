@@ -11,6 +11,7 @@
 #include <stdio.h>
 #define RTLD_NOW 0
 #define RTLD_LOCAL 0
+#define RTLD_GLOBAL 0
 #define RTLD_DEFAULT NULL
 /** @brief Load a DLL from a strict UTF-8 path, returning null on failure.
  * @details Temporary UTF-16 storage is freed on every path. Preserve the loader's

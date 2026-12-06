@@ -49,7 +49,9 @@ internal static class NativeBuildCommand
         string[] flags = OperatingSystem.IsWindows() ? ["-shared", "-static"] : OperatingSystem.IsMacOS() ? ["-dynamiclib", "-fPIC", "-undefined", "dynamic_lookup", "-Wl,-install_name,@rpath/" + VpiName] : ["-shared", "-fPIC", "-Wl,-soname," + VpiName, "-Wl,--allow-shlib-undefined"];
         string[] vectors = version.Contains("clang", StringComparison.OrdinalIgnoreCase) ? ["-fvectorize", "-fslp-vectorize"] : ["-ftree-loop-vectorize", "-ftree-slp-vectorize"];
         string[] profile = ["-std=c++20", "-O3", "-flto", "-g", "-DNDEBUG", "-fvisibility=hidden", .. vectors];
-        string[] command = [compiler, .. flags, .. profile, "-Wall", "-Wextra", "-Werror", context.At("native/stb_vpi.cpp"), "-I", context.At("native"), .. (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? Array.Empty<string>() : ["-ldl"]), "-o", temporary];
+        string[] platformDefines = OperatingSystem.IsWindows() ? ["-DPLI_DLLISPEC="] : [];
+        string[] linkLibs = OperatingSystem.IsWindows() ? ["-lvpi", "-Wl,-u,vpip_set_callback", "-Wl,--export-all-symbols"] : OperatingSystem.IsMacOS() ? [] : ["-ldl"];
+        string[] command = [compiler, .. flags, .. profile, .. platformDefines, "-Wall", "-Wextra", "-Werror", context.At("native/stb_vpi.cpp"), "-I", context.At("native"), .. linkLibs, "-o", temporary];
         Directory.CreateDirectory(staging);
         try
         {

@@ -511,6 +511,7 @@ public sealed record AddressSpaceMapping(ulong BaseAddress, ulong Size, ulong? O
 public class AddressSpace : Region
 {
     readonly List<AddressSpaceMapping> mappings = [];
+    Dafny.ISequence<AddressSpaceCore._IRegionSpec> verifiedRegions = Dafny.Sequence<AddressSpaceCore._IRegionSpec>.Empty;
 
     /// <summary>Creates an address space spanning <paramref name="size"/> bytes.</summary>
     public AddressSpace(ulong size = 1UL << 32)
@@ -538,13 +539,20 @@ public class AddressSpace : Region
         if (baseAddress > Size || mappedSize > Size - baseAddress)
             throw new ArgumentOutOfRangeException(nameof(baseAddress), $"Mapping [0x{baseAddress:X}..+0x{mappedSize:X}) exceeds AddressSpace size 0x{Size:X}.");
 
-        ulong newEnd = baseAddress + mappedSize - 1;
-        foreach (var m in mappings)
+        if (!AddressSpaceCore.__default.CanRegister(Size, verifiedRegions, baseAddress, mappedSize))
         {
-            ulong existingEnd = m.BaseAddress + m.Size - 1;
-            if (baseAddress <= existingEnd && m.BaseAddress <= newEnd)
-                throw new ArgumentException($"Mapping [0x{baseAddress:X}..0x{newEnd:X}] overlaps existing mapping [0x{m.BaseAddress:X}..0x{existingEnd:X}].");
+            ulong newEnd = baseAddress + mappedSize - 1;
+            foreach (var m in mappings)
+            {
+                ulong existingEnd = m.BaseAddress + m.Size - 1;
+                if (baseAddress <= existingEnd && m.BaseAddress <= newEnd)
+                    throw new ArgumentException($"Mapping [0x{baseAddress:X}..0x{newEnd:X}] overlaps existing mapping [0x{m.BaseAddress:X}..0x{existingEnd:X}].");
+            }
+            throw new ArgumentException($"Mapping [0x{baseAddress:X}..0x{newEnd:X}] cannot be registered.");
         }
+
+        var spec = AddressSpaceCore.RegionSpec.create(baseAddress, mappedSize, offset.HasValue, offset ?? 0UL);
+        verifiedRegions = AddressSpaceCore.__default.InsertRegion(Size, verifiedRegions, spec);
 
         var region = target as Region ?? new PeripheralRegion(target, mappedSize);
         mappings.Add(new AddressSpaceMapping(baseAddress, mappedSize, offset, region));
@@ -557,7 +565,19 @@ public class AddressSpace : Region
         int idx = mappings.FindIndex(m => m.BaseAddress == baseAddress);
         if (idx < 0) return false;
         mappings.RemoveAt(idx);
+        RebuildVerifiedRegions();
         return true;
+    }
+
+    void RebuildVerifiedRegions()
+    {
+        var arr = new AddressSpaceCore._IRegionSpec[mappings.Count];
+        for (int i = 0; i < mappings.Count; i++)
+        {
+            var m = mappings[i];
+            arr[i] = AddressSpaceCore.RegionSpec.create(m.BaseAddress, m.Size, m.Offset.HasValue, m.Offset ?? 0UL);
+        }
+        verifiedRegions = Dafny.Sequence<AddressSpaceCore._IRegionSpec>.FromArray(arr);
     }
 
     /// <summary>Creates a bounded <see cref="MemoryWindow"/> referencing [<paramref name="baseAddress"/>, <paramref name="baseAddress"/> + <paramref name="size"/>).</summary>
@@ -580,19 +600,13 @@ public class AddressSpace : Region
     public override void ReadBytes(ulong address, Span<byte> destination)
     {
         ValidateBounds(address, destination.Length);
-        int offset = 0;
-        int remaining = destination.Length;
-        ulong cur = address;
-        while (remaining > 0)
+        if (destination.Length == 0) return;
+        AddressSpaceCore.__default.PlanSlices(verifiedRegions, address, (ulong)destination.Length, out bool ok, out var slices, out ulong missingAddr);
+        if (!ok) throw new KeyNotFoundException($"No region mapped at address 0x{missingAddr:X} in AddressSpace.");
+        foreach (var step in slices)
         {
-            var m = FindMapping(cur);
-            ulong local = cur - m.BaseAddress;
-            int chunk = (int)Math.Min((ulong)remaining, m.Size - local);
-            ulong targetAddr = m.Offset.HasValue ? m.Offset.Value + local : cur;
-            m.Target.ReadBytes(targetAddr, destination.Slice(offset, chunk));
-            cur += (ulong)chunk;
-            offset += chunk;
-            remaining -= chunk;
+            var m = mappings[step.dtor_regionIdx];
+            m.Target.ReadBytes(step.dtor_targetAddr, destination.Slice((int)step.dtor_bufOffset, (int)step.dtor_length));
         }
     }
 
@@ -600,19 +614,13 @@ public class AddressSpace : Region
     public override void WriteBytes(ulong address, ReadOnlySpan<byte> data)
     {
         ValidateBounds(address, data.Length);
-        int offset = 0;
-        int remaining = data.Length;
-        ulong cur = address;
-        while (remaining > 0)
+        if (data.Length == 0) return;
+        AddressSpaceCore.__default.PlanSlices(verifiedRegions, address, (ulong)data.Length, out bool ok, out var slices, out ulong missingAddr);
+        if (!ok) throw new KeyNotFoundException($"No region mapped at address 0x{missingAddr:X} in AddressSpace.");
+        foreach (var step in slices)
         {
-            var m = FindMapping(cur);
-            ulong local = cur - m.BaseAddress;
-            int chunk = (int)Math.Min((ulong)remaining, m.Size - local);
-            ulong targetAddr = m.Offset.HasValue ? m.Offset.Value + local : cur;
-            m.Target.WriteBytes(targetAddr, data.Slice(offset, chunk));
-            cur += (ulong)chunk;
-            offset += chunk;
-            remaining -= chunk;
+            var m = mappings[step.dtor_regionIdx];
+            m.Target.WriteBytes(step.dtor_targetAddr, data.Slice((int)step.dtor_bufOffset, (int)step.dtor_length));
         }
     }
 
@@ -621,21 +629,15 @@ public class AddressSpace : Region
     {
         ValidateBounds(address, length);
         if (length == 0) return [];
+        AddressSpaceCore.__default.PlanSlices(verifiedRegions, address, (ulong)length, out bool ok, out var slices, out ulong missingAddr);
+        if (!ok) throw new KeyNotFoundException($"No region mapped at address 0x{missingAddr:X} in AddressSpace.");
         byte[] result = new byte[length];
-        int offset = 0;
-        int remaining = length;
-        ulong cur = address;
-        while (remaining > 0)
+        foreach (var step in slices)
         {
-            var m = FindMapping(cur);
-            ulong local = cur - m.BaseAddress;
-            int chunk = (int)Math.Min((ulong)remaining, m.Size - local);
-            ulong targetAddr = m.Offset.HasValue ? m.Offset.Value + local : cur;
-            byte[] part = await m.Target.ReadAsync(targetAddr, chunk, ct);
-            part.AsSpan(0, chunk).CopyTo(result.AsSpan(offset, chunk));
-            cur += (ulong)chunk;
-            offset += chunk;
-            remaining -= chunk;
+            var m = mappings[step.dtor_regionIdx];
+            int chunk = (int)step.dtor_length;
+            byte[] part = await m.Target.ReadAsync(step.dtor_targetAddr, chunk, ct);
+            part.AsSpan(0, chunk).CopyTo(result.AsSpan((int)step.dtor_bufOffset, chunk));
         }
         return result;
     }
@@ -644,30 +646,14 @@ public class AddressSpace : Region
     public override async Task WriteAsync(ulong address, ReadOnlyMemory<byte> data, CancellationToken ct = default)
     {
         ValidateBounds(address, data.Length);
-        int offset = 0;
-        int remaining = data.Length;
-        ulong cur = address;
-        while (remaining > 0)
+        if (data.Length == 0) return;
+        AddressSpaceCore.__default.PlanSlices(verifiedRegions, address, (ulong)data.Length, out bool ok, out var slices, out ulong missingAddr);
+        if (!ok) throw new KeyNotFoundException($"No region mapped at address 0x{missingAddr:X} in AddressSpace.");
+        foreach (var step in slices)
         {
-            var m = FindMapping(cur);
-            ulong local = cur - m.BaseAddress;
-            int chunk = (int)Math.Min((ulong)remaining, m.Size - local);
-            ulong targetAddr = m.Offset.HasValue ? m.Offset.Value + local : cur;
-            await m.Target.WriteAsync(targetAddr, data.Slice(offset, chunk), ct);
-            cur += (ulong)chunk;
-            offset += chunk;
-            remaining -= chunk;
+            var m = mappings[step.dtor_regionIdx];
+            await m.Target.WriteAsync(step.dtor_targetAddr, data.Slice((int)step.dtor_bufOffset, (int)step.dtor_length), ct);
         }
-    }
-
-    AddressSpaceMapping FindMapping(ulong address)
-    {
-        foreach (var m in mappings)
-        {
-            if (address >= m.BaseAddress && address - m.BaseAddress < m.Size)
-                return m;
-        }
-        throw new KeyNotFoundException($"No region mapped at address 0x{address:X} in AddressSpace.");
     }
 }
 
@@ -696,7 +682,8 @@ public sealed class MemoryWindow : Region
     public ulong GetAbsoluteAddress(ulong offset = 0)
     {
         if (offset > Size) throw new ArgumentOutOfRangeException(nameof(offset));
-        return BaseAddress + offset;
+        if (BaseAddress > ulong.MaxValue - Size) throw new ArgumentOutOfRangeException(nameof(offset));
+        return AddressSpaceCore.__default.WindowTranslate(BaseAddress, Size, offset);
     }
 
     /// <inheritdoc />
@@ -732,8 +719,8 @@ public sealed class MemoryWindow : Region
 public sealed class MemoryPool : AddressSpace
 {
     readonly Region backing;
-    readonly List<(ulong Start, ulong Size)> freeBlocks = [];
-    readonly HashSet<ulong> allocatedBases = [];
+    Dafny.ISequence<AddressSpaceCore._IBlock> verifiedFree;
+    Dafny.ISequence<AddressSpaceCore._IBlock> verifiedAlloc;
 
     /// <summary>Creates an allocation pool spanning [<paramref name="baseAddress"/>, <paramref name="baseAddress"/> + <paramref name="size"/>) in <paramref name="backing"/>.</summary>
     public MemoryPool(Region backing, ulong baseAddress, ulong size) : base(size)
@@ -742,7 +729,8 @@ public sealed class MemoryPool : AddressSpace
         this.backing = backing;
         BaseAddress = baseAddress;
         RegisterRegion(backing, 0, size, baseAddress);
-        freeBlocks.Add((0, size));
+        verifiedFree = Dafny.Sequence<AddressSpaceCore._IBlock>.FromElements(AddressSpaceCore.Block.create(0UL, size));
+        verifiedAlloc = Dafny.Sequence<AddressSpaceCore._IBlock>.Empty;
     }
 
     /// <summary>Base address of this pool inside its backing region.</summary>
@@ -752,24 +740,14 @@ public sealed class MemoryPool : AddressSpace
     public MemoryWindow AllocWindow(ulong size)
     {
         ArgumentOutOfRangeException.ThrowIfZero(size);
-        ulong alignedSize = RoundUpPowerOfTwo(size);
-        for (int i = 0; i < freeBlocks.Count; i++)
-        {
-            var (start, blockSize) = freeBlocks[i];
-            ulong blockEnd = start + blockSize;
-            ulong alignedStart = (start + alignedSize - 1) & ~(alignedSize - 1);
-            if (alignedStart < start || alignedStart + alignedSize > blockEnd) continue;
-
-            freeBlocks.RemoveAt(i);
-            if (alignedStart > start)
-                freeBlocks.Add((start, alignedStart - start));
-            if (alignedStart + alignedSize < blockEnd)
-                freeBlocks.Add((alignedStart + alignedSize, blockEnd - (alignedStart + alignedSize)));
-            freeBlocks.Sort((a, b) => a.Start.CompareTo(b.Start));
-            allocatedBases.Add(BaseAddress + alignedStart);
-            return new MemoryWindow(backing, BaseAddress + alignedStart, alignedSize);
-        }
-        throw new OutOfMemoryException($"Insufficient aligned pool space for 0x{size:X} bytes.");
+        AddressSpaceCore.__default.PoolAlloc(
+            Size, verifiedFree, verifiedAlloc, size,
+            out bool ok, out ulong relStart, out ulong allocSize, out var nextFree, out var nextAlloc);
+        if (!ok)
+            throw new OutOfMemoryException($"Insufficient aligned pool space for 0x{size:X} bytes.");
+        verifiedFree = nextFree;
+        verifiedAlloc = nextAlloc;
+        return new MemoryWindow(backing, BaseAddress + relStart, allocSize);
     }
 
     /// <summary>Allocates a naturally-aligned <see cref="Region"/> of at least <paramref name="size"/> bytes.</summary>
@@ -779,31 +757,15 @@ public sealed class MemoryPool : AddressSpace
     public void Free(MemoryWindow window)
     {
         ArgumentNullException.ThrowIfNull(window);
-        if (!allocatedBases.Remove(window.BaseAddress))
+        if (window.BaseAddress < BaseAddress)
             throw new ArgumentException($"Window at 0x{window.BaseAddress:X} was not allocated from this pool.");
         ulong relStart = window.BaseAddress - BaseAddress;
-        freeBlocks.Add((relStart, window.Size));
-        freeBlocks.Sort((a, b) => a.Start.CompareTo(b.Start));
-        for (int i = freeBlocks.Count - 2; i >= 0; i--)
-        {
-            if (freeBlocks[i].Start + freeBlocks[i].Size == freeBlocks[i + 1].Start)
-            {
-                freeBlocks[i] = (freeBlocks[i].Start, freeBlocks[i].Size + freeBlocks[i + 1].Size);
-                freeBlocks.RemoveAt(i + 1);
-            }
-        }
-    }
-
-    static ulong RoundUpPowerOfTwo(ulong v)
-    {
-        if (v <= 1) return 1;
-        v--;
-        v |= v >> 1;
-        v |= v >> 2;
-        v |= v >> 4;
-        v |= v >> 8;
-        v |= v >> 16;
-        v |= v >> 32;
-        return v + 1;
+        AddressSpaceCore.__default.PoolFree(
+            Size, verifiedFree, verifiedAlloc, relStart, window.Size,
+            out bool ok, out var nextFree, out var nextAlloc);
+        if (!ok)
+            throw new ArgumentException($"Window at 0x{window.BaseAddress:X} was not allocated from this pool.");
+        verifiedFree = nextFree;
+        verifiedAlloc = nextAlloc;
     }
 }

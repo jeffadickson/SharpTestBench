@@ -1,0 +1,9 @@
+name = "SharpTestBenchFormal"
+defaultTargets = ["SharpTestBenchFormal", "stb_oracle"]
+
+[[lean_lib]]
+name = "SharpTestBenchFormal"
+
+[[lean_exe]]
+name = "stb_oracle"
+root = "OracleMain"

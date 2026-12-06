@@ -145,7 +145,15 @@ internal static class LegacyRunCommand
             StrictJson.Write(Path.Combine(work,label+"-compile.json"),new { schemaVersion=1,status="compiled",image=compiledImage });
             compileMilliseconds = compileWatch.Elapsed.TotalMilliseconds;
             var bootstrap = Path.GetFullPath(adapter.Bootstrap);
-            if (OperatingSystem.IsWindows()) { var staged = Path.Combine(work, "cocotb_bootstrap.vpi"); File.Copy(bootstrap, staged, true); bootstrap = staged; generated.Add(InputEvidence.File("staged-bootstrap",staged)); }
+            if (OperatingSystem.IsWindows())
+            {
+                var staged = Path.Combine(work, "cocotb_bootstrap.vpi");
+                File.Copy(bootstrap, staged, true);
+                if (pathComparer.Equals(Path.GetFullPath(entry.Library), bootstrap))
+                    Set("CS_GPI_LIBRARY", staged);
+                bootstrap = staged;
+                generated.Add(InputEvidence.File("staged-bootstrap", staged));
+            }
             command = [environment.GetValueOrDefault("CS_VVP") ?? "vvp", "-m", bootstrap, Path.Combine(work, "top.vvp"), .. (wave is null ? Array.Empty<string>() : ["+SHARPTESTBENCH_WAVES"])];
         }
         else if (simulator == "ghdl")

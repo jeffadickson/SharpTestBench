@@ -353,3 +353,100 @@ RELATIONS:
   VALUE: tests/ProtocolRtlIntegration/ProtocolRtlIntegration.csproj
 - TYPE: File
   VALUE: tests/ProtocolRtlIntegration/Entry.cs
+
+[REQUIREMENT]
+UID: STB-FLG-024
+STATUS: Active
+TITLE: Verified functional core for AddressSpace, JTAG TAP, and HyperBus CA (Dafny + Lean 4)
+STATEMENT: SharpTestBench.Protocols shall execute Dafny-verified internal C# kernels for AddressSpace/MemoryWindow/MemoryPool allocation & slice planning, JTAG IEEE 1149.1 16-state TAP FSM reset/shortest-path routing, and HyperBus 48-bit CA pack/unpack, paired with Lean 4 proofs (with 0 sorry and 0 custom axioms) behind an internal DafnyRuntime shim without adding external NuGet packages.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Verified/DafnyRuntimeShim.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Verified/VerifiedKernels.g.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/AddressSpace.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Extra/DebugAndMemory.cs
+- TYPE: File
+  VALUE: formal/dafny/AddressSpaceCore.dfy
+- TYPE: File
+  VALUE: formal/dafny/JtagTapCore.dfy
+- TYPE: File
+  VALUE: formal/dafny/HyperBusCaCore.dfy
+- TYPE: File
+  VALUE: formal/dafny/VerifiedKernels.dfy
+- TYPE: File
+  VALUE: formal/scripts/translate_dafny.ps1
+- TYPE: File
+  VALUE: formal/lean/SharpTestBenchFormal/AddressSpace.lean
+- TYPE: File
+  VALUE: formal/lean/SharpTestBenchFormal/JtagTap.lean
+- TYPE: File
+  VALUE: formal/lean/SharpTestBenchFormal/HyperBusCa.lean
+- TYPE: File
+  VALUE: formal/README.md
+
+[REQUIREMENT]
+UID: STB-FLG-025
+STATUS: Active
+TITLE: Verified functional core for AXI4 burst/checker math and PCIe TLP/switch routing (Dafny + Lean 4)
+STATEMENT: SharpTestBench.Protocols shall execute Dafny-verified internal C# kernels for AXI4 FIXED/INCR/WRAP beat addressing, 4 KB boundary checking, and narrow-lane byte strobes, and for PCIe 3DW/4DW TLP packing, ECRC-32, byte-count/completion/payload splitting, Type 0/1 config routing, and 1 MB/4 KB bridge window alignment, backed by Lean 4 bit-vector (bv_decide) and safety proofs.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Axi4Full.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/AxiExtended.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Pcie/PcieTypes.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Pcie/PcieConfigSpace.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Pcie/PcieCore.cs
+- TYPE: File
+  VALUE: formal/dafny/Axi4Core.dfy
+- TYPE: File
+  VALUE: formal/dafny/PcieCore.dfy
+- TYPE: File
+  VALUE: formal/lean/SharpTestBenchFormal/Axi4.lean
+- TYPE: File
+  VALUE: formal/lean/SharpTestBenchFormal/Pcie.lean
+
+[REQUIREMENT]
+UID: STB-FLG-026
+STATUS: Active
+TITLE: Verified TileLink-C SWMR coherence, XGMII DIC, CAN/USB codecs, and Lean 4 differential oracle
+STATEMENT: SharpTestBench.Protocols shall execute Dafny-verified internal C# kernels for TileLink-C permission transitions (with SWMR safety and GrantAck progress), XGMII Deficit Idle Count (DIC in [0..3], long-run IFG >= 12), CAN 2.0/FD bit-stuffing and CRC-15/17/21, and USB CRC-5/16 and NRZI encoding, verified across Lean 4 AxiomAudit (0 sorry, 0 custom axioms) and automated C# differential testing against stb_oracle.exe.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Extra/TileLinkExtended.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Ethernet/EthInterfaces.cs
+- TYPE: File
+  VALUE: formal/dafny/TileLinkCCore.dfy
+- TYPE: File
+  VALUE: formal/dafny/XgmiiDicCore.dfy
+- TYPE: File
+  VALUE: formal/dafny/CanCore.dfy
+- TYPE: File
+  VALUE: formal/dafny/UsbCore.dfy
+- TYPE: File
+  VALUE: formal/lean/lakefile.toml
+- TYPE: File
+  VALUE: formal/lean/lean-toolchain
+- TYPE: File
+  VALUE: formal/lean/SharpTestBenchFormal.lean
+- TYPE: File
+  VALUE: formal/lean/OracleMain.lean
+- TYPE: File
+  VALUE: formal/lean/SharpTestBenchFormal/AxiomAudit.lean
+- TYPE: File
+  VALUE: formal/lean/SharpTestBenchFormal/TileLinkC.lean
+- TYPE: File
+  VALUE: formal/lean/SharpTestBenchFormal/XgmiiDic.lean
+- TYPE: File
+  VALUE: formal/lean/SharpTestBenchFormal/Can.lean
+- TYPE: File
+  VALUE: formal/lean/SharpTestBenchFormal/Usb.lean
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/FormalDifferentialTests.cs

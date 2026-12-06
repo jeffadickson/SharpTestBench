@@ -218,25 +218,14 @@ public sealed class Tlp
     public bool IsMessage => FmtType is TlpType.Msg or TlpType.MsgD;
 
     /// <summary>Returns the exact byte offset of the first valid byte within DW0 given <see cref="FirstBe"/>.</summary>
-    public int FirstByteOffset()
-    {
-        if (FirstBe == 0) return 0;
-        for (int i = 0; i < 4; i++)
-            if (((FirstBe >> i) & 1) != 0) return i;
-        return 0;
-    }
+    public int FirstByteOffset() => PcieCore.__default.FirstByteOffset(FirstBe);
 
     /// <summary>Computes the logical byte length of a memory/IO read request from <see cref="LengthDwords"/>, <see cref="FirstBe"/>, and <see cref="LastBe"/>.</summary>
     public int ComputeByteCount()
     {
         if (LengthDwords <= 0) return 0;
-        if (LengthDwords == 1)
-        {
-            if (FirstBe == 0) return 1;
-            int first = 0; while (((FirstBe >> first) & 1) == 0) first++;
-            int last = 3; while (((FirstBe >> last) & 1) == 0) last--;
-            return last - first + 1;
-        }
+        if (LengthDwords <= 1024)
+            return PcieCore.__default.ComputeByteCount(LengthDwords, FirstBe, LastBe);
         int startPad = 0; while (startPad < 4 && ((FirstBe >> startPad) & 1) == 0) startPad++;
         int endPad = 0; while (endPad < 4 && ((LastBe >> (3 - endPad)) & 1) == 0) endPad++;
         return LengthDwords * 4 - startPad - endPad;
@@ -313,60 +302,37 @@ public sealed class Tlp
         int payloadCount = HasData ? Data.Length : 0;
         var dwords = new uint[hdrCount + payloadCount + (emitEcrc ? 1 : 0)];
 
-        int lenField = LengthDwords == 1024 ? 0 : (LengthDwords & 0x3FF);
-        bool attr2 = (Attr & TlpAttributes.IdBasedOrdering) != 0;
-        byte attr10 = (byte)((byte)Attr & 0x03);
-        uint dw0 = ((uint)(byte)FmtType << 24)
-                 | ((uint)(Tc & 0x07) << 20)
-                 | (attr2 ? (1U << 18) : 0U)
-                 | (emitEcrc ? (1U << 15) : 0U)
-                 | (Ep ? (1U << 14) : 0U)
-                 | ((uint)(attr10 & 0x03) << 12)
-                 | ((uint)(At & 0x03) << 10)
-                 | (uint)lenField;
+        uint lenField = LengthDwords == 1024 ? 0U : (uint)(LengthDwords & 0x3FF);
+        uint dw0 = PcieCore.__default.PackDw0((uint)(byte)FmtType, Tc, (uint)(byte)Attr, emitEcrc, Ep, At, lenField);
         dwords[0] = dw0;
 
         if (IsCompletion)
         {
-            dwords[1] = ((uint)CompleterId.Bdf << 16)
-                      | ((uint)((byte)Status & 0x07) << 13)
-                      | (uint)(ByteCount & 0xFFF);
-            dwords[2] = ((uint)RequesterId.Bdf << 16)
-                      | ((uint)Tag << 8)
-                      | (uint)(LowerAddress & 0x7F);
+            dwords[1] = PcieCore.__default.PackCplDw1(CompleterId.Bdf, (uint)(byte)Status, (uint)ByteCount);
+            dwords[2] = PcieCore.__default.PackCplDw2(RequesterId.Bdf, Tag, LowerAddress);
         }
         else if (IsConfig)
         {
-            dwords[1] = ((uint)RequesterId.Bdf << 16)
-                      | ((uint)Tag << 8)
-                      | ((uint)(LastBe & 0x0F) << 4)
-                      | (uint)(FirstBe & 0x0F);
-            dwords[2] = ((uint)CompleterId.Bdf << 16)
-                      | (uint)((RegisterNumber & 0x3FF) << 2);
+            dwords[1] = PcieCore.__default.PackMem3Dw1(RequesterId.Bdf, Tag, LastBe, FirstBe);
+            dwords[2] = PcieCore.__default.PackCfgDw2(CompleterId.Bdf, (uint)RegisterNumber);
         }
         else if (IsMessage)
         {
-            dwords[1] = ((uint)RequesterId.Bdf << 16)
-                      | ((uint)Tag << 8)
-                      | MessageCode;
-            dwords[2] = (uint)(MessageHeaderData >> 32);
-            dwords[3] = (uint)(MessageHeaderData & 0xFFFFFFFFUL);
+            dwords[1] = PcieCore.__default.PackMsgDw1(RequesterId.Bdf, Tag, MessageCode);
+            dwords[2] = PcieCore.__default.PackMsgDw2(MessageHeaderData);
+            dwords[3] = PcieCore.__default.PackMsgDw3(MessageHeaderData);
         }
         else
         {
-            dwords[1] = ((uint)RequesterId.Bdf << 16)
-                      | ((uint)Tag << 8)
-                      | ((uint)(LastBe & 0x0F) << 4)
-                      | (uint)(FirstBe & 0x0F);
-            ulong alignedAddr = Address & ~3UL;
+            dwords[1] = PcieCore.__default.PackMem3Dw1(RequesterId.Bdf, Tag, LastBe, FirstBe);
             if (Is4DwHeader)
             {
-                dwords[2] = (uint)(alignedAddr >> 32);
-                dwords[3] = (uint)(alignedAddr & 0xFFFFFFFCUL) | (uint)(At & 0x03);
+                dwords[2] = PcieCore.__default.PackMem4Dw2(Address);
+                dwords[3] = PcieCore.__default.PackMem4Dw3(Address, At);
             }
             else
             {
-                dwords[2] = (uint)(alignedAddr & 0xFFFFFFFCUL);
+                dwords[2] = PcieCore.__default.PackMem3Dw2((uint)(Address & 0xFFFFFFFFUL));
             }
         }
 
@@ -384,15 +350,15 @@ public sealed class Tlp
     {
         if (dwords.Length < 3) throw new ArgumentException("TLP requires at least 3 DWs.");
         uint dw0 = dwords[0];
-        var fmtType = (TlpType)(byte)(dw0 >> 24);
+        var fmtType = (TlpType)(byte)PcieCore.__default.UnpackFmtType(dw0);
         bool hasData = ((byte)fmtType & 0x40) != 0;
         bool is4Dw = ((byte)fmtType & 0x20) != 0;
         int hdrLen = is4Dw ? 4 : 3;
         if (dwords.Length < hdrLen) throw new ArgumentException("Truncated 4DW TLP header.");
 
-        int rawLen = (int)(dw0 & 0x3FFU);
+        int rawLen = (int)PcieCore.__default.UnpackLen(dw0);
         int lenDw = rawLen == 0 ? 1024 : rawLen;
-        bool td = ((dw0 >> 15) & 1U) != 0;
+        bool td = PcieCore.__default.UnpackTd(dw0);
         int expectedLen = hdrLen + (hasData ? lenDw : 0) + (td ? 1 : 0);
         if (dwords.Length < expectedLen)
             throw new InvalidDataException($"TLP length mismatch: expected at least {expectedLen} DWs, got {dwords.Length}.");
@@ -405,15 +371,14 @@ public sealed class Tlp
                 throw new InvalidDataException($"PCIe ECRC mismatch: expected 0x{expectedEcrc:X8}, got 0x{actualEcrc:X8}.");
         }
 
-        byte attrVal = (byte)(((dw0 >> 12) & 0x03U) | (((dw0 >> 18) & 0x01U) << 2));
         var tlp = new Tlp
         {
             FmtType = fmtType,
-            Tc = (byte)((dw0 >> 20) & 0x07U),
+            Tc = (byte)PcieCore.__default.UnpackTc(dw0),
             Td = td,
-            Ep = ((dw0 >> 14) & 1U) != 0,
-            Attr = (TlpAttributes)attrVal,
-            At = (byte)((dw0 >> 10) & 0x03U),
+            Ep = PcieCore.__default.UnpackEp(dw0),
+            Attr = (TlpAttributes)(byte)PcieCore.__default.UnpackAttr(dw0),
+            At = (byte)PcieCore.__default.UnpackAt(dw0),
             LengthDwords = lenDw
         };
 
@@ -470,13 +435,44 @@ public sealed class Tlp
     {
         ArgumentNullException.ThrowIfNull(request);
         int totalByteCount = request.ComputeByteCount();
+        var result = new List<Tlp>();
+        if (dwords.Length == 0) return result;
+
+        int firstOff = request.FirstByteOffset();
+        if (maxPayloadSize >= 4 && readCompletionBoundary >= 4)
+        {
+            var plan = PcieCore.__default.SplitCompletionPlan(
+                request.Address & ~3UL,
+                dwords.Length,
+                firstOff,
+                totalByteCount,
+                maxPayloadSize,
+                readCompletionBoundary);
+            foreach (var chunk in plan.Elements)
+            {
+                result.Add(new Tlp
+                {
+                    FmtType = TlpType.CplD,
+                    Tc = request.Tc,
+                    Attr = request.Attr,
+                    LengthDwords = chunk.dtor_takeDw,
+                    CompleterId = completerId,
+                    RequesterId = request.RequesterId,
+                    Tag = request.Tag,
+                    Status = TlpCompletionStatus.SuccessfulCompletion,
+                    ByteCount = chunk.dtor_remBytes,
+                    LowerAddress = (byte)chunk.dtor_lowerAddr,
+                    Data = dwords.Slice(chunk.dtor_dwOffset, chunk.dtor_takeDw).ToArray()
+                });
+            }
+            return result;
+        }
+
         int maxDw = Math.Max(1, maxPayloadSize / 4);
         int rcbDw = Math.Max(1, readCompletionBoundary / 4);
-
-        var result = new List<Tlp>();
         int dwPos = 0;
         int remBytes = totalByteCount;
-        ulong curByteAddr = (request.Address & ~3UL) + (ulong)request.FirstByteOffset();
+        ulong curByteAddr = (request.Address & ~3UL) + (ulong)firstOff;
 
         while (dwPos < dwords.Length)
         {
@@ -504,7 +500,7 @@ public sealed class Tlp
             result.Add(cpl);
 
             int bytesConsumed = dwPos == 0
-                ? (takeDw * 4 - request.FirstByteOffset())
+                ? (takeDw * 4 - firstOff)
                 : (takeDw * 4);
             remBytes = Math.Max(0, remBytes - bytesConsumed);
             dwPos += takeDw;
@@ -516,18 +512,8 @@ public sealed class Tlp
     /// <summary>Computes PCIe ECRC-32 over header + payload DWs (with Type-0/EP variant bits set per PCIe Base Spec).</summary>
     public static uint ComputeEcrc32(ReadOnlySpan<uint> headerAndPayloadDwords)
     {
-        uint crc = 0xFFFFFFFFU;
-        for (int i = 0; i < headerAndPayloadDwords.Length; i++)
-        {
-            uint dw = headerAndPayloadDwords[i];
-            if (i == 0) dw |= (1U << 23) | (1U << 14); // PCIe ECRC masks invariant/variant Type0 bit + EP bit
-            for (int b = 0; b < 4; b++)
-            {
-                byte octet = (byte)(dw >> (b * 8));
-                crc = (crc >> 8) ^ Crc32Table[(crc ^ octet) & 0xFFU];
-            }
-        }
-        return ~crc;
+        if (headerAndPayloadDwords.IsEmpty) return 0U;
+        return PcieCore.__default.ComputeEcrc32(Dafny.Sequence<uint>.FromArray(headerAndPayloadDwords.ToArray()));
     }
 
     static uint[] BuildCrc32Table()
