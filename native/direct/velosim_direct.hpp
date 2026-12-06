@@ -59,9 +59,15 @@ public:
         const auto w = model_.get(static_cast<size_t>(port_id));
         Word4 out{};
         out.width = w.w;
-        out.value = w.v.limb[0];
-        out.xmask = w.x.limb[0];
-        out.zmask = w.z.limb[0];
+        if constexpr (requires { w.v.limb[0]; }) {
+            out.value = w.v.limb[0];
+            out.xmask = w.x.limb[0];
+            out.zmask = w.z.limb[0];
+        } else {
+            out.value = static_cast<uint64_t>(w.v);
+            out.xmask = static_cast<uint64_t>(w.x);
+            out.zmask = static_cast<uint64_t>(w.z);
+        }
         return out;
     }
 
@@ -69,9 +75,15 @@ public:
         using ModelWord = decltype(model_.get(size_t{0}));
         ModelWord dst{};
         dst.w = value.width;
-        dst.v.limb[0] = value.value;
-        dst.x.limb[0] = value.xmask;
-        dst.z.limb[0] = value.zmask;
+        if constexpr (requires { dst.v.limb[0]; }) {
+            dst.v.limb[0] = value.value;
+            dst.x.limb[0] = value.xmask;
+            dst.z.limb[0] = value.zmask;
+        } else {
+            dst.v = value.value;
+            dst.x = value.xmask;
+            dst.z = value.zmask;
+        }
         model_.put(static_cast<size_t>(port_id), dst);
     }
 
@@ -80,9 +92,15 @@ public:
             using ModelWord = decltype(model_.get(size_t{0}));
             ModelWord dst{};
             dst.w = value.width;
-            dst.v.limb[0] = value.value;
-            dst.x.limb[0] = value.xmask;
-            dst.z.limb[0] = value.zmask;
+            if constexpr (requires { dst.v.limb[0]; }) {
+                dst.v.limb[0] = value.value;
+                dst.x.limb[0] = value.xmask;
+                dst.z.limb[0] = value.zmask;
+            } else {
+                dst.v = value.value;
+                dst.x = value.xmask;
+                dst.z = value.zmask;
+            }
             model_.force(static_cast<size_t>(port_id), dst);
         } else {
             write_word(port_id, value);

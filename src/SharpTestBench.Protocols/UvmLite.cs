@@ -38,9 +38,9 @@ public sealed class TransactionDriver<TTransaction>
     /// <summary>Consumes and drives queued transactions until <see cref="Complete"/> is called and drained.</summary>
     public async Task RunAsync(CancellationToken ct = default)
     {
-        await foreach (var item in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+        await foreach (var item in channel.Reader.ReadAllAsync(ct))
         {
-            await drive(item, ct).ConfigureAwait(false);
+            await drive(item, ct);
             DrivenCount++;
         }
     }
@@ -128,21 +128,21 @@ public sealed class VirtualSequencer
     public async Task RunAllParallelAsync(CancellationToken ct = default)
     {
         var tasks = sequences.Select(s => RunNamedAsync(s.Name, s.Sequence, ct)).ToArray();
-        await Task.WhenAll(tasks).ConfigureAwait(false);
+        await Task.WhenAll(tasks);
     }
 
     /// <summary>Executes all registered sequences sequentially in registration order.</summary>
     public async Task RunAllSequentialAsync(CancellationToken ct = default)
     {
         foreach (var (name, seq) in sequences)
-            await RunNamedAsync(name, seq, ct).ConfigureAwait(false);
+            await RunNamedAsync(name, seq, ct);
     }
 
     static async Task RunNamedAsync(string name, Func<CancellationToken, Task> seq, CancellationToken ct)
     {
         try
         {
-            await seq(ct).ConfigureAwait(false);
+            await seq(ct);
         }
         catch (OperationCanceledException)
         {

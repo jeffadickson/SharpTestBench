@@ -450,3 +450,56 @@ RELATIONS:
   VALUE: formal/lean/SharpTestBenchFormal/Usb.lean
 - TYPE: File
   VALUE: tests/SharpTestBench.Tests/FormalDifferentialTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-027
+STATUS: Active
+TITLE: Live VeloSim VPI + zero-GPI DirectSim integration and 9-protocol live RTL verification suite
+STATEMENT: SharpTestBench shall support compiling and executing VeloSim RTL IR models (velosim.rtl.v1) both through VeloSim's C++20 IEEE 1800 VPI runtime (--sim velosim via VeloSimBuildCommand and VeloSim vpi.cpp) and zero-GPI in-process NativeDirectSimModel shared libraries (via velosim_direct_capi.h), and shall verify AXI4-Lite, AXI4-Stream, APB4, Wishbone B4, SPI Mode 0, UART 8N1, IEEE 1149.1 JTAG TAP, TileLink-UL/UH, and Full AXI4 protocol VIPs live across Icarus Verilog VPI, VeloSim VPI, and multi-worker DirectSimSession execution.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench/DirectSimulation.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/PortPins.cs
+- TYPE: File
+  VALUE: native/direct/velosim_direct.hpp
+- TYPE: File
+  VALUE: tools/SharpTestBench.Tools/VeloSimBuildCommand.cs
+- TYPE: File
+  VALUE: tools/SharpTestBench.Tools/LegacyRunCommand.cs
+- TYPE: File
+  VALUE: tests/ProtocolRtlIntegration/Entry.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/VeloSimDirectIntegrationTests.cs
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/apb_regbank.sv
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/apb_regbank.rtl.json
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/wb_sram.sv
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/wb_sram.rtl.json
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/spi_echo.sv
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/spi_echo.rtl.json
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/uart_echo.sv
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/uart_echo.rtl.json
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/jtag_tap.sv
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/jtag_tap.rtl.json
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/tl_ul_mem.sv
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/tl_ul_mem.rtl.json
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/axi4_burst_sram.sv
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/axi4_burst_sram.rtl.json
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/axi_memory.rtl.json
+- TYPE: File
+  VALUE: tests/Fixtures/protocols/axis_fixture.rtl.json

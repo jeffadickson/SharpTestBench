@@ -1,0 +1,820 @@
+{
+  "format": "velosim.rtl.v1",
+  "signals": [
+    {
+      "name": "clk",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "presetn",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "psel",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "penable",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "pwrite",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "paddr",
+      "width": 8,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "pwdata",
+      "width": 32,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "pstrb",
+      "width": 4,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "pprot",
+      "width": 3,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "prdata",
+      "width": 32,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "pready",
+      "width": 1,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "pslverr",
+      "width": 1,
+      "direction": "output",
+      "two_state": true
+    }
+  ],
+  "memories": [
+    {
+      "name": "regs",
+      "width": 32,
+      "depth": 16
+    }
+  ],
+  "continuous": [],
+  "clock": "clk",
+  "body": {
+    "kind": "if",
+    "condition": {
+      "kind": "not",
+      "args": [
+        {
+          "kind": "ref",
+          "name": "presetn"
+        }
+      ]
+    },
+    "then": {
+      "kind": "block",
+      "items": [
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "prdata"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "pready"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "pslverr"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "0000"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "0001"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "0010"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "0011"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "0100"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "0101"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "0110"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "0111"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "1000"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "1001"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "1010"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "1011"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "1100"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "1101"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "1110"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "regs",
+            "index": {
+              "kind": "const",
+              "bits": "1111"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        }
+      ]
+    },
+    "else": {
+      "kind": "if",
+      "condition": {
+        "kind": "and",
+        "args": [
+          {
+            "kind": "and",
+            "args": [
+              {
+                "kind": "ref",
+                "name": "psel"
+              },
+              {
+                "kind": "ref",
+                "name": "penable"
+              }
+            ]
+          },
+          {
+            "kind": "ref",
+            "name": "pready"
+          }
+        ]
+      },
+      "then": {
+        "kind": "block",
+        "items": [
+          {
+            "kind": "nba",
+            "target": {
+              "kind": "ref",
+              "name": "pready"
+            },
+            "value": {
+              "kind": "const",
+              "bits": "0"
+            }
+          },
+          {
+            "kind": "nba",
+            "target": {
+              "kind": "ref",
+              "name": "pslverr"
+            },
+            "value": {
+              "kind": "const",
+              "bits": "0"
+            }
+          }
+        ]
+      },
+      "else": {
+        "kind": "if",
+        "condition": {
+          "kind": "and",
+          "args": [
+            {
+              "kind": "ref",
+              "name": "psel"
+            },
+            {
+              "kind": "not",
+              "args": [
+                {
+                  "kind": "ref",
+                  "name": "penable"
+                }
+              ]
+            }
+          ]
+        },
+        "then": {
+          "kind": "block",
+          "items": [
+            {
+              "kind": "nba",
+              "target": {
+                "kind": "ref",
+                "name": "pready"
+              },
+              "value": {
+                "kind": "const",
+                "bits": "1"
+              }
+            },
+            {
+              "kind": "if",
+              "condition": {
+                "kind": "and",
+                "args": [
+                  {
+                    "kind": "lt",
+                    "args": [
+                      {
+                        "kind": "ref",
+                        "name": "paddr"
+                      },
+                      {
+                        "kind": "const",
+                        "bits": "01000000"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "eq",
+                    "args": [
+                      {
+                        "kind": "partselect",
+                        "value": {
+                          "kind": "ref",
+                          "name": "paddr"
+                        },
+                        "left": 1,
+                        "right": 0
+                      },
+                      {
+                        "kind": "const",
+                        "bits": "00"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "then": {
+                "kind": "block",
+                "items": [
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "pslverr"
+                    },
+                    "value": {
+                      "kind": "const",
+                      "bits": "0"
+                    }
+                  },
+                  {
+                    "kind": "if",
+                    "condition": {
+                      "kind": "ref",
+                      "name": "pwrite"
+                    },
+                    "then": {
+                      "kind": "nba",
+                      "target": {
+                        "kind": "index",
+                        "name": "regs",
+                        "index": {
+                          "kind": "partselect",
+                          "value": {
+                            "kind": "ref",
+                            "name": "paddr"
+                          },
+                          "left": 5,
+                          "right": 2
+                        }
+                      },
+                      "value": {
+                        "kind": "concat",
+                        "args": [
+                          {
+                            "kind": "cond",
+                            "args": [
+                              {
+                                "kind": "bitselect",
+                                "value": {
+                                  "kind": "ref",
+                                  "name": "pstrb"
+                                },
+                                "index": {
+                                  "kind": "const",
+                                  "bits": "11"
+                                }
+                              },
+                              {
+                                "kind": "partselect",
+                                "value": {
+                                  "kind": "ref",
+                                  "name": "pwdata"
+                                },
+                                "left": 31,
+                                "right": 24
+                              },
+                              {
+                                "kind": "partselect",
+                                "value": {
+                                  "kind": "index",
+                                  "name": "regs",
+                                  "index": {
+                                    "kind": "partselect",
+                                    "value": {
+                                      "kind": "ref",
+                                      "name": "paddr"
+                                    },
+                                    "left": 5,
+                                    "right": 2
+                                  }
+                                },
+                                "left": 31,
+                                "right": 24
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "concat",
+                            "args": [
+                              {
+                                "kind": "cond",
+                                "args": [
+                                  {
+                                    "kind": "bitselect",
+                                    "value": {
+                                      "kind": "ref",
+                                      "name": "pstrb"
+                                    },
+                                    "index": {
+                                      "kind": "const",
+                                      "bits": "10"
+                                    }
+                                  },
+                                  {
+                                    "kind": "partselect",
+                                    "value": {
+                                      "kind": "ref",
+                                      "name": "pwdata"
+                                    },
+                                    "left": 23,
+                                    "right": 16
+                                  },
+                                  {
+                                    "kind": "partselect",
+                                    "value": {
+                                      "kind": "index",
+                                      "name": "regs",
+                                      "index": {
+                                        "kind": "partselect",
+                                        "value": {
+                                          "kind": "ref",
+                                          "name": "paddr"
+                                        },
+                                        "left": 5,
+                                        "right": 2
+                                      }
+                                    },
+                                    "left": 23,
+                                    "right": 16
+                                  }
+                                ]
+                              },
+                              {
+                                "kind": "concat",
+                                "args": [
+                                  {
+                                    "kind": "cond",
+                                    "args": [
+                                      {
+                                        "kind": "bitselect",
+                                        "value": {
+                                          "kind": "ref",
+                                          "name": "pstrb"
+                                        },
+                                        "index": {
+                                          "kind": "const",
+                                          "bits": "01"
+                                        }
+                                      },
+                                      {
+                                        "kind": "partselect",
+                                        "value": {
+                                          "kind": "ref",
+                                          "name": "pwdata"
+                                        },
+                                        "left": 15,
+                                        "right": 8
+                                      },
+                                      {
+                                        "kind": "partselect",
+                                        "value": {
+                                          "kind": "index",
+                                          "name": "regs",
+                                          "index": {
+                                            "kind": "partselect",
+                                            "value": {
+                                              "kind": "ref",
+                                              "name": "paddr"
+                                            },
+                                            "left": 5,
+                                            "right": 2
+                                          }
+                                        },
+                                        "left": 15,
+                                        "right": 8
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "kind": "cond",
+                                    "args": [
+                                      {
+                                        "kind": "bitselect",
+                                        "value": {
+                                          "kind": "ref",
+                                          "name": "pstrb"
+                                        },
+                                        "index": {
+                                          "kind": "const",
+                                          "bits": "00"
+                                        }
+                                      },
+                                      {
+                                        "kind": "partselect",
+                                        "value": {
+                                          "kind": "ref",
+                                          "name": "pwdata"
+                                        },
+                                        "left": 7,
+                                        "right": 0
+                                      },
+                                      {
+                                        "kind": "partselect",
+                                        "value": {
+                                          "kind": "index",
+                                          "name": "regs",
+                                          "index": {
+                                            "kind": "partselect",
+                                            "value": {
+                                              "kind": "ref",
+                                              "name": "paddr"
+                                            },
+                                            "left": 5,
+                                            "right": 2
+                                          }
+                                        },
+                                        "left": 7,
+                                        "right": 0
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "else": {
+                      "kind": "nba",
+                      "target": {
+                        "kind": "ref",
+                        "name": "prdata"
+                      },
+                      "value": {
+                        "kind": "index",
+                        "name": "regs",
+                        "index": {
+                          "kind": "partselect",
+                          "value": {
+                            "kind": "ref",
+                            "name": "paddr"
+                          },
+                          "left": 5,
+                          "right": 2
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              "else": {
+                "kind": "block",
+                "items": [
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "pslverr"
+                    },
+                    "value": {
+                      "kind": "const",
+                      "bits": "1"
+                    }
+                  },
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "prdata"
+                    },
+                    "value": {
+                      "kind": "const",
+                      "bits": "00000000000000000000000000000000"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "else": {
+          "kind": "if",
+          "condition": {
+            "kind": "not",
+            "args": [
+              {
+                "kind": "ref",
+                "name": "psel"
+              }
+            ]
+          },
+          "then": {
+            "kind": "block",
+            "items": [
+              {
+                "kind": "nba",
+                "target": {
+                  "kind": "ref",
+                  "name": "pready"
+                },
+                "value": {
+                  "kind": "const",
+                  "bits": "0"
+                }
+              },
+              {
+                "kind": "nba",
+                "target": {
+                  "kind": "ref",
+                  "name": "pslverr"
+                },
+                "value": {
+                  "kind": "const",
+                  "bits": "0"
+                }
+              }
+            ]
+          },
+          "else": {
+            "kind": "block",
+            "items": []
+          }
+        }
+      }
+    }
+  }
+}

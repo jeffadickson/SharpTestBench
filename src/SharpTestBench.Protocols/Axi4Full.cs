@@ -305,7 +305,7 @@ public sealed class Axi4Master<TId, TAddr, TData, TStrb>
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+            await bus.Clock.RisingEdgeAsync(ct);
             if (bus.AwReady.Read()) break;
         }
         bus.AwValid.Write(false);
@@ -322,7 +322,7 @@ public sealed class Axi4Master<TId, TAddr, TData, TStrb>
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
-                await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+                await bus.Clock.RisingEdgeAsync(ct);
                 if (bus.WReady.Read()) break;
             }
         }
@@ -336,7 +336,7 @@ public sealed class Axi4Master<TId, TAddr, TData, TStrb>
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
-                await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+                await bus.Clock.RisingEdgeAsync(ct);
                 if (bus.BValid.Read())
                 {
                     ulong bid = (ulong)bus.BId.Read().Value;
@@ -370,7 +370,7 @@ public sealed class Axi4Master<TId, TAddr, TData, TStrb>
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+            await bus.Clock.RisingEdgeAsync(ct);
             if (bus.ArReady.Read()) break;
         }
         bus.ArValid.Write(false);
@@ -384,7 +384,7 @@ public sealed class Axi4Master<TId, TAddr, TData, TStrb>
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
-                await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+                await bus.Clock.RisingEdgeAsync(ct);
                 if (bus.RValid.Read())
                 {
                     rid = (ulong)bus.RId.Read().Value;
@@ -435,7 +435,7 @@ public sealed class Axi4SlaveMemory<TId, TAddr, TData, TStrb>
     {
         var writeTask = ServeWritesAsync(ct);
         var readTask = ServeReadsAsync(ct);
-        await Task.WhenAll(writeTask, readTask).ConfigureAwait(false);
+        await Task.WhenAll(writeTask, readTask);
     }
 
     async Task ServeWritesAsync(CancellationToken ct)
@@ -445,7 +445,7 @@ public sealed class Axi4SlaveMemory<TId, TAddr, TData, TStrb>
         bus.BValid.Write(false);
         while (!ct.IsCancellationRequested)
         {
-            await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+            await bus.Clock.RisingEdgeAsync(ct);
             if (!bus.AwValid.Read()) continue;
 
             ulong id = (ulong)bus.AwId.Read().Value;
@@ -460,7 +460,7 @@ public sealed class Axi4SlaveMemory<TId, TAddr, TData, TStrb>
             int observed = 0;
             while (true)
             {
-                await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+                await bus.Clock.RisingEdgeAsync(ct);
                 if (!bus.WValid.Read()) continue;
                 ulong data = (ulong)bus.WData.Read().Value;
                 ulong strb = (ulong)bus.WStrb.Read().Value;
@@ -483,7 +483,7 @@ public sealed class Axi4SlaveMemory<TId, TAddr, TData, TStrb>
             bus.BValid.Write(true);
             while (true)
             {
-                await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+                await bus.Clock.RisingEdgeAsync(ct);
                 if (bus.BReady.Read()) break;
             }
             bus.BValid.Write(false);
@@ -498,7 +498,7 @@ public sealed class Axi4SlaveMemory<TId, TAddr, TData, TStrb>
         bus.RLast.Write(false);
         while (!ct.IsCancellationRequested)
         {
-            await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+            await bus.Clock.RisingEdgeAsync(ct);
             if (!bus.ArValid.Read()) continue;
 
             ulong id = (ulong)bus.ArId.Read().Value;
@@ -526,7 +526,7 @@ public sealed class Axi4SlaveMemory<TId, TAddr, TData, TStrb>
                 bus.RValid.Write(true);
                 while (true)
                 {
-                    await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+                    await bus.Clock.RisingEdgeAsync(ct);
                     if (bus.RReady.Read()) break;
                 }
             }

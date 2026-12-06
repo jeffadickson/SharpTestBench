@@ -34,10 +34,10 @@ internal static class LegacyRunCommand
         var options = new Options(arguments, "--no-build", "--list", "--timings");
         options.Only("--hdl-standard","--include-dir","--define","--parameter","--timings", "--sim-executable", "--work-dir", "--waves", "--host", "--assembly", "--source", "--top", "--entry-type", "--no-build", "--project", "--stage", "--stage-failure-policy", "--log-json", "--list", "--exact", "--seed", "--filter", "--label", "--sim");
         var simulator = options.Get("--sim", "icarus")!; var project = options.Get("--project", "Integration")!;
-        if (!new[] { "icarus", "verilator", "ghdl", "nvc" }.Contains(simulator) || project is not ("Integration" or "Benchmark")) throw new ArgumentException("Unknown simulator or project");
+        if (!new[] { "icarus", "verilator", "velosim", "ghdl", "nvc" }.Contains(simulator) || project is not ("Integration" or "Benchmark")) throw new ArgumentException("Unknown simulator or project");
         bool noBuild = options.Has("--no-build");
         if (options.Has("--timings") && (simulator != "icarus" || !noBuild || options.Has("--list"))) throw new ArgumentException("--timings requires Icarus --no-build without --list");
-        if (options.Has("--sim-executable") && (simulator != "verilator" || !noBuild)) throw new ArgumentException("--sim-executable requires --sim verilator --no-build");
+        if (options.Has("--sim-executable") && (simulator is not ("verilator" or "velosim") || !noBuild)) throw new ArgumentException("--sim-executable requires --sim verilator|velosim --no-build");
         if (options.Has("--work-dir") && !noBuild) throw new ArgumentException("--work-dir requires --no-build");
         var work = options.Get("--work-dir") is string selectedWork ? Path.GetFullPath(selectedWork) : context.At("build");
         using var workspace = new WorkspaceLock(work);
@@ -63,7 +63,7 @@ internal static class LegacyRunCommand
         if (options.Get("--sim-executable") is string selectedSimulator) inputPaths.Add(Path.GetFullPath(selectedSimulator));
         string? logPath = options.Get("--log-json") is string selectedLog ? Path.GetFullPath(selectedLog) : Environment.GetEnvironmentVariable("CS_LOG_JSON") is string inheritedLog ? Path.GetFullPath(inheritedLog,work) : null;
         var outputPaths = LegacyArtifacts.Outputs(work,label).Concat(wave is null ? [] : new[] { wave }).Concat(logPath is null ? [] : new[] { logPath }).ToArray();
-        string[] generatedDirectories = simulator == "verilator" && !options.Has("--sim-executable") ? [Path.Combine(work,"verilator")] : simulator == "nvc" ? [Path.Combine(work,"nvc-work")] : simulator == "ghdl" ? [Path.Combine(work,"ghdl-work")] : [];
+        string[] generatedDirectories = simulator == "verilator" && !options.Has("--sim-executable") ? [Path.Combine(work,"verilator")] : simulator == "velosim" && !options.Has("--sim-executable") ? [Path.Combine(work,"velosim")] : simulator == "nvc" ? [Path.Combine(work,"nvc-work")] : simulator == "ghdl" ? [Path.Combine(work,"ghdl-work")] : [];
         LegacyArtifacts.Validate(inputPaths,outputPaths,generatedDirectories,compileConfig.IncludeDirectories);
         if (!noBuild)
         {
@@ -169,6 +169,13 @@ internal static class LegacyRunCommand
             var nvc = environment.GetValueOrDefault("CS_NVC") ?? "nvc"; var nvcWork = "--work=work:" + Path.Combine(work, "nvc-work");
             context.Run([nvc, "--std=2008", nvcWork, "-a", .. sources, "--preserve-case"], directory: work, environment: environment);
             command = [nvc, "--std=2008", nvcWork, "-e", top, "--no-save", "--jit", "-r", "--load=" + Path.GetFullPath(adapter.Bootstrap), .. (wave is null ? Array.Empty<string>() : ["--wave=" + wave, "--format=vcd"])];
+        }
+        else if (simulator == "velosim")
+        {
+            var executable = options.Get("--sim-executable") is string selected ? Path.GetFullPath(selected) : VeloSimBuildCommand.Build(context, sources, top, Path.Combine(work, "velosim"));
+            if (!File.Exists(executable)) throw new FileNotFoundException("Prebuilt VeloSim executable is missing", executable);
+            Set("CS_GPI_LIBRARY", executable);
+            command = [executable];
         }
         else
         {

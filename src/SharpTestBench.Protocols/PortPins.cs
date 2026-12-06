@@ -856,10 +856,7 @@ public sealed class DirectProtocolClock : IProtocolClock
     {
         ArgumentNullException.ThrowIfNull(operation);
         for (int i = 0; i < maxCycles && !operation.IsCompleted; i++)
-        {
             StepCycle();
-            await Task.Yield();
-        }
         return await operation;
     }
 
@@ -868,10 +865,7 @@ public sealed class DirectProtocolClock : IProtocolClock
     {
         ArgumentNullException.ThrowIfNull(operation);
         for (int i = 0; i < maxCycles && !operation.IsCompleted; i++)
-        {
             StepCycle();
-            await Task.Yield();
-        }
         await operation;
     }
 

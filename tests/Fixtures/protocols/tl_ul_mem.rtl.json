@@ -1,0 +1,975 @@
+{
+  "format": "velosim.rtl.v1",
+  "signals": [
+    {
+      "name": "clk",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "rst",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "a_valid",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "a_ready",
+      "width": 1,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "a_opcode",
+      "width": 3,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "a_param",
+      "width": 3,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "a_size",
+      "width": 3,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "a_source",
+      "width": 4,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "a_address",
+      "width": 8,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "a_mask",
+      "width": 4,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "a_data",
+      "width": 32,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "a_corrupt",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "d_valid",
+      "width": 1,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "d_ready",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "d_opcode",
+      "width": 3,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "d_param",
+      "width": 2,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "d_size",
+      "width": 3,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "d_source",
+      "width": 4,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "d_denied",
+      "width": 1,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "d_corrupt",
+      "width": 1,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "d_data",
+      "width": 32,
+      "direction": "output",
+      "two_state": true
+    }
+  ],
+  "memories": [
+    {
+      "name": "mem",
+      "width": 32,
+      "depth": 16
+    }
+  ],
+  "continuous": [
+    {
+      "target": {
+        "kind": "ref",
+        "name": "a_ready"
+      },
+      "value": {
+        "kind": "and",
+        "args": [
+          {
+            "kind": "not",
+            "args": [
+              {
+                "kind": "ref",
+                "name": "rst"
+              }
+            ]
+          },
+          {
+            "kind": "not",
+            "args": [
+              {
+                "kind": "ref",
+                "name": "d_valid"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "clock": "clk",
+  "body": {
+    "kind": "if",
+    "condition": {
+      "kind": "ref",
+      "name": "rst"
+    },
+    "then": {
+      "kind": "block",
+      "items": [
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "d_valid"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "d_opcode"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "d_param"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "d_size"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "d_source"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "d_denied"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "d_corrupt"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "d_data"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "0000"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "0001"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "0010"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "0011"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "0100"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "0101"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "0110"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "0111"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "1000"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "1001"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "1010"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "1011"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "1100"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "1101"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "1110"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "index",
+            "name": "mem",
+            "index": {
+              "kind": "const",
+              "bits": "1111"
+            }
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000000000000000000000000000"
+          }
+        }
+      ]
+    },
+    "else": {
+      "kind": "block",
+      "items": [
+        {
+          "kind": "if",
+          "condition": {
+            "kind": "and",
+            "args": [
+              {
+                "kind": "ref",
+                "name": "d_valid"
+              },
+              {
+                "kind": "ref",
+                "name": "d_ready"
+              }
+            ]
+          },
+          "then": {
+            "kind": "nba",
+            "target": {
+              "kind": "ref",
+              "name": "d_valid"
+            },
+            "value": {
+              "kind": "const",
+              "bits": "0"
+            }
+          },
+          "else": {
+            "kind": "block",
+            "items": []
+          }
+        },
+        {
+          "kind": "if",
+          "condition": {
+            "kind": "and",
+            "args": [
+              {
+                "kind": "ref",
+                "name": "a_valid"
+              },
+              {
+                "kind": "ref",
+                "name": "a_ready"
+              }
+            ]
+          },
+          "then": {
+            "kind": "block",
+            "items": [
+              {
+                "kind": "nba",
+                "target": {
+                  "kind": "ref",
+                  "name": "d_valid"
+                },
+                "value": {
+                  "kind": "const",
+                  "bits": "1"
+                }
+              },
+              {
+                "kind": "nba",
+                "target": {
+                  "kind": "ref",
+                  "name": "d_param"
+                },
+                "value": {
+                  "kind": "const",
+                  "bits": "00"
+                }
+              },
+              {
+                "kind": "nba",
+                "target": {
+                  "kind": "ref",
+                  "name": "d_size"
+                },
+                "value": {
+                  "kind": "ref",
+                  "name": "a_size"
+                }
+              },
+              {
+                "kind": "nba",
+                "target": {
+                  "kind": "ref",
+                  "name": "d_source"
+                },
+                "value": {
+                  "kind": "ref",
+                  "name": "a_source"
+                }
+              },
+              {
+                "kind": "nba",
+                "target": {
+                  "kind": "ref",
+                  "name": "d_corrupt"
+                },
+                "value": {
+                  "kind": "const",
+                  "bits": "0"
+                }
+              },
+              {
+                "kind": "nba",
+                "target": {
+                  "kind": "ref",
+                  "name": "d_denied"
+                },
+                "value": {
+                  "kind": "not",
+                  "args": [
+                    {
+                      "kind": "lt",
+                      "args": [
+                        {
+                          "kind": "ref",
+                          "name": "a_address"
+                        },
+                        {
+                          "kind": "const",
+                          "bits": "01000000"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "if",
+                "condition": {
+                  "kind": "eq",
+                  "args": [
+                    {
+                      "kind": "ref",
+                      "name": "a_opcode"
+                    },
+                    {
+                      "kind": "const",
+                      "bits": "100"
+                    }
+                  ]
+                },
+                "then": {
+                  "kind": "block",
+                  "items": [
+                    {
+                      "kind": "nba",
+                      "target": {
+                        "kind": "ref",
+                        "name": "d_opcode"
+                      },
+                      "value": {
+                        "kind": "const",
+                        "bits": "001"
+                      }
+                    },
+                    {
+                      "kind": "nba",
+                      "target": {
+                        "kind": "ref",
+                        "name": "d_data"
+                      },
+                      "value": {
+                        "kind": "cond",
+                        "args": [
+                          {
+                            "kind": "lt",
+                            "args": [
+                              {
+                                "kind": "ref",
+                                "name": "a_address"
+                              },
+                              {
+                                "kind": "const",
+                                "bits": "01000000"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "index",
+                            "name": "mem",
+                            "index": {
+                              "kind": "partselect",
+                              "value": {
+                                "kind": "ref",
+                                "name": "a_address"
+                              },
+                              "left": 5,
+                              "right": 2
+                            }
+                          },
+                          {
+                            "kind": "const",
+                            "bits": "00000000000000000000000000000000"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "else": {
+                  "kind": "block",
+                  "items": [
+                    {
+                      "kind": "nba",
+                      "target": {
+                        "kind": "ref",
+                        "name": "d_opcode"
+                      },
+                      "value": {
+                        "kind": "const",
+                        "bits": "000"
+                      }
+                    },
+                    {
+                      "kind": "nba",
+                      "target": {
+                        "kind": "ref",
+                        "name": "d_data"
+                      },
+                      "value": {
+                        "kind": "const",
+                        "bits": "00000000000000000000000000000000"
+                      }
+                    },
+                    {
+                      "kind": "if",
+                      "condition": {
+                        "kind": "lt",
+                        "args": [
+                          {
+                            "kind": "ref",
+                            "name": "a_address"
+                          },
+                          {
+                            "kind": "const",
+                            "bits": "01000000"
+                          }
+                        ]
+                      },
+                      "then": {
+                        "kind": "nba",
+                        "target": {
+                          "kind": "index",
+                          "name": "mem",
+                          "index": {
+                            "kind": "partselect",
+                            "value": {
+                              "kind": "ref",
+                              "name": "a_address"
+                            },
+                            "left": 5,
+                            "right": 2
+                          }
+                        },
+                        "value": {
+                          "kind": "concat",
+                          "args": [
+                            {
+                              "kind": "cond",
+                              "args": [
+                                {
+                                  "kind": "bitselect",
+                                  "value": {
+                                    "kind": "ref",
+                                    "name": "a_mask"
+                                  },
+                                  "index": {
+                                    "kind": "const",
+                                    "bits": "11"
+                                  }
+                                },
+                                {
+                                  "kind": "partselect",
+                                  "value": {
+                                    "kind": "ref",
+                                    "name": "a_data"
+                                  },
+                                  "left": 31,
+                                  "right": 24
+                                },
+                                {
+                                  "kind": "partselect",
+                                  "value": {
+                                    "kind": "index",
+                                    "name": "mem",
+                                    "index": {
+                                      "kind": "partselect",
+                                      "value": {
+                                        "kind": "ref",
+                                        "name": "a_address"
+                                      },
+                                      "left": 5,
+                                      "right": 2
+                                    }
+                                  },
+                                  "left": 31,
+                                  "right": 24
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "concat",
+                              "args": [
+                                {
+                                  "kind": "cond",
+                                  "args": [
+                                    {
+                                      "kind": "bitselect",
+                                      "value": {
+                                        "kind": "ref",
+                                        "name": "a_mask"
+                                      },
+                                      "index": {
+                                        "kind": "const",
+                                        "bits": "10"
+                                      }
+                                    },
+                                    {
+                                      "kind": "partselect",
+                                      "value": {
+                                        "kind": "ref",
+                                        "name": "a_data"
+                                      },
+                                      "left": 23,
+                                      "right": 16
+                                    },
+                                    {
+                                      "kind": "partselect",
+                                      "value": {
+                                        "kind": "index",
+                                        "name": "mem",
+                                        "index": {
+                                          "kind": "partselect",
+                                          "value": {
+                                            "kind": "ref",
+                                            "name": "a_address"
+                                          },
+                                          "left": 5,
+                                          "right": 2
+                                        }
+                                      },
+                                      "left": 23,
+                                      "right": 16
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "concat",
+                                  "args": [
+                                    {
+                                      "kind": "cond",
+                                      "args": [
+                                        {
+                                          "kind": "bitselect",
+                                          "value": {
+                                            "kind": "ref",
+                                            "name": "a_mask"
+                                          },
+                                          "index": {
+                                            "kind": "const",
+                                            "bits": "01"
+                                          }
+                                        },
+                                        {
+                                          "kind": "partselect",
+                                          "value": {
+                                            "kind": "ref",
+                                            "name": "a_data"
+                                          },
+                                          "left": 15,
+                                          "right": 8
+                                        },
+                                        {
+                                          "kind": "partselect",
+                                          "value": {
+                                            "kind": "index",
+                                            "name": "mem",
+                                            "index": {
+                                              "kind": "partselect",
+                                              "value": {
+                                                "kind": "ref",
+                                                "name": "a_address"
+                                              },
+                                              "left": 5,
+                                              "right": 2
+                                            }
+                                          },
+                                          "left": 15,
+                                          "right": 8
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "cond",
+                                      "args": [
+                                        {
+                                          "kind": "bitselect",
+                                          "value": {
+                                            "kind": "ref",
+                                            "name": "a_mask"
+                                          },
+                                          "index": {
+                                            "kind": "const",
+                                            "bits": "00"
+                                          }
+                                        },
+                                        {
+                                          "kind": "partselect",
+                                          "value": {
+                                            "kind": "ref",
+                                            "name": "a_data"
+                                          },
+                                          "left": 7,
+                                          "right": 0
+                                        },
+                                        {
+                                          "kind": "partselect",
+                                          "value": {
+                                            "kind": "index",
+                                            "name": "mem",
+                                            "index": {
+                                              "kind": "partselect",
+                                              "value": {
+                                                "kind": "ref",
+                                                "name": "a_address"
+                                              },
+                                              "left": 5,
+                                              "right": 2
+                                            }
+                                          },
+                                          "left": 7,
+                                          "right": 0
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "else": {
+                        "kind": "block",
+                        "items": []
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "else": {
+            "kind": "block",
+            "items": []
+          }
+        }
+      ]
+    }
+  }
+}

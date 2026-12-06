@@ -122,7 +122,7 @@ public sealed class TileLinkULMaster<TAddr, TData, TMask, TSource>
 
         while (true)
         {
-            await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+            await bus.Clock.RisingEdgeAsync(ct);
             if (bus.AReady.Read()) break;
         }
         bus.AValid.Write(false);
@@ -132,7 +132,7 @@ public sealed class TileLinkULMaster<TAddr, TData, TMask, TSource>
         {
             while (true)
             {
-                await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+                await bus.Clock.RisingEdgeAsync(ct);
                 if (bus.DValid.Read())
                 {
                     return new TileLinkResponse(
@@ -172,7 +172,7 @@ public sealed class TileLinkULSlave<TAddr, TData, TMask, TSource>
         bus.DValid.Write(false);
         while (!ct.IsCancellationRequested)
         {
-            await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+            await bus.Clock.RisingEdgeAsync(ct);
             if (!bus.AValid.Read()) continue;
 
             var op = (TileLinkAOpcode)(byte)(ulong)bus.AOpcode.Read().Value;
@@ -206,7 +206,7 @@ public sealed class TileLinkULSlave<TAddr, TData, TMask, TSource>
 
             while (true)
             {
-                await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+                await bus.Clock.RisingEdgeAsync(ct);
                 if (bus.DReady.Read()) break;
             }
             bus.DValid.Write(false);

@@ -1,0 +1,576 @@
+{
+  "format": "velosim.rtl.v1",
+  "signals": [
+    {
+      "name": "clk",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "rst_n",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "sclk",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "cs_n",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "mosi",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "miso",
+      "width": 1,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "prev_sclk",
+      "width": 1,
+      "direction": "internal",
+      "two_state": true
+    },
+    {
+      "name": "prev_cs_n",
+      "width": 1,
+      "direction": "internal",
+      "two_state": true
+    },
+    {
+      "name": "rx_shift",
+      "width": 8,
+      "direction": "internal",
+      "two_state": true
+    },
+    {
+      "name": "tx_shift",
+      "width": 8,
+      "direction": "internal",
+      "two_state": true
+    },
+    {
+      "name": "next_reply",
+      "width": 8,
+      "direction": "internal",
+      "two_state": true
+    },
+    {
+      "name": "bit_cnt",
+      "width": 3,
+      "direction": "internal",
+      "two_state": true
+    },
+    {
+      "name": "byte_done",
+      "width": 1,
+      "direction": "internal",
+      "two_state": true
+    }
+  ],
+  "memories": [],
+  "continuous": [
+    {
+      "target": {
+        "kind": "ref",
+        "name": "miso"
+      },
+      "value": {
+        "kind": "cond",
+        "args": [
+          {
+            "kind": "ref",
+            "name": "cs_n"
+          },
+          {
+            "kind": "const",
+            "bits": "0"
+          },
+          {
+            "kind": "bitselect",
+            "value": {
+              "kind": "ref",
+              "name": "tx_shift"
+            },
+            "index": {
+              "kind": "const",
+              "bits": "111"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "clock": "clk",
+  "body": {
+    "kind": "if",
+    "condition": {
+      "kind": "not",
+      "args": [
+        {
+          "kind": "ref",
+          "name": "rst_n"
+        }
+      ]
+    },
+    "then": {
+      "kind": "block",
+      "items": [
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "prev_sclk"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "prev_cs_n"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "1"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "rx_shift"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "tx_shift"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "10100101"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "next_reply"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "10100101"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "bit_cnt"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "byte_done"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0"
+          }
+        }
+      ]
+    },
+    "else": {
+      "kind": "block",
+      "items": [
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "prev_sclk"
+          },
+          "value": {
+            "kind": "ref",
+            "name": "sclk"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "prev_cs_n"
+          },
+          "value": {
+            "kind": "ref",
+            "name": "cs_n"
+          }
+        },
+        {
+          "kind": "if",
+          "condition": {
+            "kind": "ref",
+            "name": "cs_n"
+          },
+          "then": {
+            "kind": "block",
+            "items": [
+              {
+                "kind": "nba",
+                "target": {
+                  "kind": "ref",
+                  "name": "bit_cnt"
+                },
+                "value": {
+                  "kind": "const",
+                  "bits": "000"
+                }
+              },
+              {
+                "kind": "nba",
+                "target": {
+                  "kind": "ref",
+                  "name": "byte_done"
+                },
+                "value": {
+                  "kind": "const",
+                  "bits": "0"
+                }
+              },
+              {
+                "kind": "if",
+                "condition": {
+                  "kind": "not",
+                  "args": [
+                    {
+                      "kind": "ref",
+                      "name": "prev_cs_n"
+                    }
+                  ]
+                },
+                "then": {
+                  "kind": "nba",
+                  "target": {
+                    "kind": "ref",
+                    "name": "tx_shift"
+                  },
+                  "value": {
+                    "kind": "const",
+                    "bits": "10100101"
+                  }
+                },
+                "else": {
+                  "kind": "block",
+                  "items": []
+                }
+              }
+            ]
+          },
+          "else": {
+            "kind": "if",
+            "condition": {
+              "kind": "ref",
+              "name": "prev_cs_n"
+            },
+            "then": {
+              "kind": "block",
+              "items": [
+                {
+                  "kind": "nba",
+                  "target": {
+                    "kind": "ref",
+                    "name": "bit_cnt"
+                  },
+                  "value": {
+                    "kind": "const",
+                    "bits": "000"
+                  }
+                },
+                {
+                  "kind": "nba",
+                  "target": {
+                    "kind": "ref",
+                    "name": "tx_shift"
+                  },
+                  "value": {
+                    "kind": "const",
+                    "bits": "10100101"
+                  }
+                },
+                {
+                  "kind": "nba",
+                  "target": {
+                    "kind": "ref",
+                    "name": "byte_done"
+                  },
+                  "value": {
+                    "kind": "const",
+                    "bits": "0"
+                  }
+                }
+              ]
+            },
+            "else": {
+              "kind": "if",
+              "condition": {
+                "kind": "and",
+                "args": [
+                  {
+                    "kind": "ref",
+                    "name": "sclk"
+                  },
+                  {
+                    "kind": "not",
+                    "args": [
+                      {
+                        "kind": "ref",
+                        "name": "prev_sclk"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "then": {
+                "kind": "block",
+                "items": [
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "rx_shift"
+                    },
+                    "value": {
+                      "kind": "concat",
+                      "args": [
+                        {
+                          "kind": "partselect",
+                          "value": {
+                            "kind": "ref",
+                            "name": "rx_shift"
+                          },
+                          "left": 6,
+                          "right": 0
+                        },
+                        {
+                          "kind": "ref",
+                          "name": "mosi"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "kind": "if",
+                    "condition": {
+                      "kind": "eq",
+                      "args": [
+                        {
+                          "kind": "ref",
+                          "name": "bit_cnt"
+                        },
+                        {
+                          "kind": "const",
+                          "bits": "111"
+                        }
+                      ]
+                    },
+                    "then": {
+                      "kind": "block",
+                      "items": [
+                        {
+                          "kind": "nba",
+                          "target": {
+                            "kind": "ref",
+                            "name": "bit_cnt"
+                          },
+                          "value": {
+                            "kind": "const",
+                            "bits": "000"
+                          }
+                        },
+                        {
+                          "kind": "nba",
+                          "target": {
+                            "kind": "ref",
+                            "name": "next_reply"
+                          },
+                          "value": {
+                            "kind": "bitxor",
+                            "args": [
+                              {
+                                "kind": "concat",
+                                "args": [
+                                  {
+                                    "kind": "partselect",
+                                    "value": {
+                                      "kind": "ref",
+                                      "name": "rx_shift"
+                                    },
+                                    "left": 6,
+                                    "right": 0
+                                  },
+                                  {
+                                    "kind": "ref",
+                                    "name": "mosi"
+                                  }
+                                ]
+                              },
+                              {
+                                "kind": "const",
+                                "bits": "01011010"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "kind": "nba",
+                          "target": {
+                            "kind": "ref",
+                            "name": "byte_done"
+                          },
+                          "value": {
+                            "kind": "const",
+                            "bits": "1"
+                          }
+                        }
+                      ]
+                    },
+                    "else": {
+                      "kind": "nba",
+                      "target": {
+                        "kind": "ref",
+                        "name": "bit_cnt"
+                      },
+                      "value": {
+                        "kind": "add",
+                        "args": [
+                          {
+                            "kind": "ref",
+                            "name": "bit_cnt"
+                          },
+                          {
+                            "kind": "const",
+                            "bits": "001"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              "else": {
+                "kind": "if",
+                "condition": {
+                  "kind": "and",
+                  "args": [
+                    {
+                      "kind": "not",
+                      "args": [
+                        {
+                          "kind": "ref",
+                          "name": "sclk"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "ref",
+                      "name": "prev_sclk"
+                    }
+                  ]
+                },
+                "then": {
+                  "kind": "if",
+                  "condition": {
+                    "kind": "ref",
+                    "name": "byte_done"
+                  },
+                  "then": {
+                    "kind": "block",
+                    "items": [
+                      {
+                        "kind": "nba",
+                        "target": {
+                          "kind": "ref",
+                          "name": "tx_shift"
+                        },
+                        "value": {
+                          "kind": "ref",
+                          "name": "next_reply"
+                        }
+                      },
+                      {
+                        "kind": "nba",
+                        "target": {
+                          "kind": "ref",
+                          "name": "byte_done"
+                        },
+                        "value": {
+                          "kind": "const",
+                          "bits": "0"
+                        }
+                      }
+                    ]
+                  },
+                  "else": {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "tx_shift"
+                    },
+                    "value": {
+                      "kind": "concat",
+                      "args": [
+                        {
+                          "kind": "partselect",
+                          "value": {
+                            "kind": "ref",
+                            "name": "tx_shift"
+                          },
+                          "left": 6,
+                          "right": 0
+                        },
+                        {
+                          "kind": "const",
+                          "bits": "0"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "kind": "block",
+                  "items": []
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

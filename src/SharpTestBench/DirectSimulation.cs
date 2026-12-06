@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace SharpTestBench;
 
@@ -394,6 +395,175 @@ public sealed class DirectSimSession : IDisposable
         {
             if (files.Remove(snapshotId, out string? path) && File.Exists(path))
                 File.Delete(path);
+        }
+    }
+}
+
+/// <summary>
+/// In-process <see cref="IDirectSimModel"/> backed by a native compiled shared library
+/// (for example VeloSim <c>V&lt;Top&gt;_direct.dll</c> / <c>.so</c> exporting <c>vs_direct_*</c>).
+/// Each instance owns an independent native <c>vsrtl::Model</c> handle with zero shared globals.
+/// </summary>
+public sealed unsafe class NativeDirectSimModel : IDirectSimModel, IDisposable
+{
+    readonly IntPtr library;
+    readonly IntPtr handle;
+    readonly delegate* unmanaged[Cdecl]<void*> fnCreate;
+    readonly delegate* unmanaged[Cdecl]<void*, void> fnDestroy;
+    readonly delegate* unmanaged[Cdecl]<void*, byte*> fnModelName;
+    readonly delegate* unmanaged[Cdecl]<void*, int> fnSignalCount;
+    readonly delegate* unmanaged[Cdecl]<void*, int, byte**, int*, int*, int*, int*, int> fnSignalInfo;
+    readonly delegate* unmanaged[Cdecl]<void*, byte*, int> fnFindSignal;
+    readonly delegate* unmanaged[Cdecl]<void*, int, ulong*, ulong*, ulong*, int*, int> fnGet64;
+    readonly delegate* unmanaged[Cdecl]<void*, int, ulong, ulong, ulong, int, int> fnPut64;
+    readonly delegate* unmanaged[Cdecl]<void*, ulong> fnTime;
+    readonly delegate* unmanaged[Cdecl]<void*, ulong, void> fnTimeInc;
+    readonly delegate* unmanaged[Cdecl]<void*, void> fnEval;
+    readonly delegate* unmanaged[Cdecl]<void*, void> fnFinal;
+    readonly delegate* unmanaged[Cdecl]<void*, int> fnGotFinish;
+
+    readonly IReadOnlyList<DirectSignalInfo> signals;
+    bool finalized;
+    bool disposed;
+
+    /// <summary>Loads <paramref name="libraryPath"/> and instantiates a new isolated native direct model.</summary>
+    /// <param name="libraryPath">Path to the shared library exporting the <c>vs_direct_*</c> C ABI.</param>
+    /// <param name="backendName">Optional backend identifier reported by <see cref="BackendName"/>.</param>
+    public NativeDirectSimModel(string libraryPath, string backendName = "velosim-direct")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(libraryPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(backendName);
+        BackendName = backendName;
+
+        library = NativeLibrary.Load(Path.GetFullPath(libraryPath));
+        try
+        {
+            fnCreate = (delegate* unmanaged[Cdecl]<void*>)NativeLibrary.GetExport(library, "vs_direct_create");
+            fnDestroy = (delegate* unmanaged[Cdecl]<void*, void>)NativeLibrary.GetExport(library, "vs_direct_destroy");
+            fnModelName = (delegate* unmanaged[Cdecl]<void*, byte*>)NativeLibrary.GetExport(library, "vs_direct_model_name");
+            fnSignalCount = (delegate* unmanaged[Cdecl]<void*, int>)NativeLibrary.GetExport(library, "vs_direct_signal_count");
+            fnSignalInfo = (delegate* unmanaged[Cdecl]<void*, int, byte**, int*, int*, int*, int*, int>)NativeLibrary.GetExport(library, "vs_direct_signal_info");
+            fnFindSignal = (delegate* unmanaged[Cdecl]<void*, byte*, int>)NativeLibrary.GetExport(library, "vs_direct_find_signal");
+            fnGet64 = (delegate* unmanaged[Cdecl]<void*, int, ulong*, ulong*, ulong*, int*, int>)NativeLibrary.GetExport(library, "vs_direct_get64");
+            fnPut64 = (delegate* unmanaged[Cdecl]<void*, int, ulong, ulong, ulong, int, int>)NativeLibrary.GetExport(library, "vs_direct_put64");
+            fnTime = (delegate* unmanaged[Cdecl]<void*, ulong>)NativeLibrary.GetExport(library, "vs_direct_time");
+            fnTimeInc = (delegate* unmanaged[Cdecl]<void*, ulong, void>)NativeLibrary.GetExport(library, "vs_direct_time_inc");
+            fnEval = (delegate* unmanaged[Cdecl]<void*, void>)NativeLibrary.GetExport(library, "vs_direct_eval");
+            fnFinal = (delegate* unmanaged[Cdecl]<void*, void>)NativeLibrary.GetExport(library, "vs_direct_final");
+            fnGotFinish = (delegate* unmanaged[Cdecl]<void*, int>)NativeLibrary.GetExport(library, "vs_direct_got_finish");
+
+            handle = (IntPtr)fnCreate();
+            if (handle == IntPtr.Zero)
+                throw new InvalidOperationException($"vs_direct_create() returned null for '{libraryPath}'.");
+
+            ModelName = Marshal.PtrToStringUTF8((IntPtr)fnModelName((void*)handle)) ?? string.Empty;
+            int count = fnSignalCount((void*)handle);
+            var list = new DirectSignalInfo[count];
+            for (int i = 0; i < count; i++)
+            {
+                byte* namePtr = null;
+                int width = 0, dir = 0, isSigned = 0, twoState = 0;
+                int rc = fnSignalInfo((void*)handle, i, &namePtr, &width, &dir, &isSigned, &twoState);
+                if (rc != 0)
+                    throw new InvalidOperationException($"vs_direct_signal_info({i}) failed with {rc}.");
+                string sigName = Marshal.PtrToStringUTF8((IntPtr)namePtr) ?? $"sig_{i}";
+                var mappedDir = dir switch
+                {
+                    1 => DirectPortDirection.Input,
+                    2 => DirectPortDirection.Output,
+                    3 => DirectPortDirection.InOut,
+                    _ => DirectPortDirection.Internal
+                };
+                list[i] = new DirectSignalInfo(i, sigName, width, mappedDir, isSigned != 0, twoState != 0);
+            }
+            signals = Array.AsReadOnly(list);
+        }
+        catch
+        {
+            if (handle != IntPtr.Zero && fnDestroy != null) fnDestroy((void*)handle);
+            NativeLibrary.Free(library);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public string BackendName { get; }
+
+    /// <inheritdoc />
+    public string ModelName { get; }
+
+    /// <inheritdoc />
+    public IReadOnlyList<DirectSignalInfo> Signals => signals;
+
+    /// <inheritdoc />
+    public ulong Time => fnTime((void*)handle);
+
+    /// <inheritdoc />
+    public bool GotFinish => fnGotFinish((void*)handle) != 0;
+
+    /// <inheritdoc />
+    public void TimeInc(ulong delta) => fnTimeInc((void*)handle, delta);
+
+    /// <inheritdoc />
+    public void Eval() => fnEval((void*)handle);
+
+    /// <inheritdoc />
+    public void Final()
+    {
+        if (finalized || disposed) return;
+        finalized = true;
+        fnFinal((void*)handle);
+    }
+
+    /// <inheritdoc />
+    public int SignalByName(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        IntPtr utf8 = Marshal.StringToCoTaskMemUTF8(name);
+        try
+        {
+            return fnFindSignal((void*)handle, (byte*)utf8);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(utf8);
+        }
+    }
+
+    /// <inheritdoc />
+    public DirectWord64 GetSignal(int signalId)
+    {
+        ulong v = 0, x = 0, z = 0;
+        int w = 0;
+        int rc = fnGet64((void*)handle, signalId, &v, &x, &z, &w);
+        if (rc != 0)
+            throw new ArgumentOutOfRangeException(nameof(signalId), $"Signal {signalId} read failed ({rc}).");
+        return new DirectWord64(v, x, z, w);
+    }
+
+    /// <inheritdoc />
+    public void PutSignal(int signalId, DirectWord64 value)
+    {
+        int rc = fnPut64((void*)handle, signalId, value.Value, value.Unknown, value.HighZ, value.Width);
+        if (rc != 0)
+            throw new ArgumentOutOfRangeException(nameof(signalId), $"Signal {signalId} write failed ({rc}).");
+    }
+
+    /// <summary>Finalizes and destroys the native model instance and releases the loaded shared library handle.</summary>
+    public void Dispose()
+    {
+        if (disposed) return;
+        try
+        {
+            Final();
+        }
+        finally
+        {
+            disposed = true;
+            if (handle != IntPtr.Zero)
+                fnDestroy((void*)handle);
+            if (library != IntPtr.Zero)
+                NativeLibrary.Free(library);
         }
     }
 }

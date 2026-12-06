@@ -56,7 +56,7 @@ public sealed class SpiMaster
 
         bus.Sclk.Write(cpol);
         bus.CsN.Write(false);
-        await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+        await bus.Clock.RisingEdgeAsync(ct);
 
         try
         {
@@ -72,20 +72,20 @@ public sealed class SpiMaster
                     if (!cpha)
                     {
                         bus.Mosi.Write(outBit);
-                        await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+                        await bus.Clock.RisingEdgeAsync(ct);
                         bus.Sclk.Write(!cpol);
-                        await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+                        await bus.Clock.RisingEdgeAsync(ct);
                         if (bus.Miso.Read()) acc |= (byte)(1 << bitPos);
                         bus.Sclk.Write(cpol);
-                        await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+                        await bus.Clock.RisingEdgeAsync(ct);
                     }
                     else
                     {
                         bus.Sclk.Write(!cpol);
                         bus.Mosi.Write(outBit);
-                        await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+                        await bus.Clock.RisingEdgeAsync(ct);
                         bus.Sclk.Write(cpol);
-                        await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+                        await bus.Clock.RisingEdgeAsync(ct);
                         if (bus.Miso.Read()) acc |= (byte)(1 << bitPos);
                     }
                 }
@@ -97,7 +97,7 @@ public sealed class SpiMaster
         {
             bus.Sclk.Write(cpol);
             bus.CsN.Write(true);
-            await bus.Clock.RisingEdgeAsync(ct).ConfigureAwait(false);
+            await bus.Clock.RisingEdgeAsync(ct);
         }
     }
 }

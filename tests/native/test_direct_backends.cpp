@@ -6,6 +6,7 @@
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -147,7 +148,7 @@ void test_verilator_direct() {
     MockVerilatorStreamDut dut{};
     uint64_t sim_time = 0;
     uint64_t trace_calls = 0;
-    const std::string ckpt = "/tmp/stb_verilator_direct.ckpt";
+    const std::string ckpt = (std::filesystem::temp_directory_path() / "stb_verilator_direct.ckpt").string();
 
     stb::direct::VerilatorDirectBackend<MockVerilatorStreamDut> backend(
         "stream_acc", dut,
@@ -235,7 +236,7 @@ void test_velosim_direct() {
     assert(session.read_u64(p_q) == 4ULL);
 
     // Save VeloSim VSCP checkpoint, step 6 more cycles to 10, then restore back to 4!
-    const std::string ckpt = "/tmp/stb_velosim_direct.vscp";
+    const std::string ckpt = (std::filesystem::temp_directory_path() / "stb_velosim_direct.vscp").string();
     session.save_checkpoint(ckpt);
     for (int i = 0; i < 6; ++i) session.tick_clock(p_clk, 5);
     assert(session.read_u64(p_q) == 10ULL);

@@ -1,0 +1,723 @@
+{
+  "format": "velosim.rtl.v1",
+  "signals": [
+    {
+      "name": "clk",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "rst",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "fault",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "s_axis_tdata",
+      "width": 16,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "s_axis_tkeep",
+      "width": 2,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "s_axis_tvalid",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "s_axis_tready",
+      "width": 1,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "s_axis_tlast",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "s_axis_tid",
+      "width": 4,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "s_axis_tdest",
+      "width": 4,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "s_axis_tuser",
+      "width": 2,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "m_axis_tdata",
+      "width": 16,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "m_axis_tkeep",
+      "width": 2,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "m_axis_tvalid",
+      "width": 1,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "m_axis_tready",
+      "width": 1,
+      "direction": "input",
+      "two_state": true
+    },
+    {
+      "name": "m_axis_tlast",
+      "width": 1,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "m_axis_tid",
+      "width": 4,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "m_axis_tdest",
+      "width": 4,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "m_axis_tuser",
+      "width": 2,
+      "direction": "output",
+      "two_state": true
+    },
+    {
+      "name": "raw_data",
+      "width": 16,
+      "direction": "internal",
+      "two_state": true
+    },
+    {
+      "name": "temp_valid",
+      "width": 1,
+      "direction": "internal",
+      "two_state": true
+    },
+    {
+      "name": "temp_data",
+      "width": 16,
+      "direction": "internal",
+      "two_state": true
+    },
+    {
+      "name": "temp_keep",
+      "width": 2,
+      "direction": "internal",
+      "two_state": true
+    },
+    {
+      "name": "temp_last",
+      "width": 1,
+      "direction": "internal",
+      "two_state": true
+    },
+    {
+      "name": "temp_id",
+      "width": 4,
+      "direction": "internal",
+      "two_state": true
+    },
+    {
+      "name": "temp_dest",
+      "width": 4,
+      "direction": "internal",
+      "two_state": true
+    },
+    {
+      "name": "temp_user",
+      "width": 2,
+      "direction": "internal",
+      "two_state": true
+    }
+  ],
+  "memories": [],
+  "continuous": [
+    {
+      "target": {
+        "kind": "ref",
+        "name": "s_axis_tready"
+      },
+      "value": {
+        "kind": "not",
+        "args": [
+          {
+            "kind": "ref",
+            "name": "temp_valid"
+          }
+        ]
+      }
+    },
+    {
+      "target": {
+        "kind": "ref",
+        "name": "m_axis_tdata"
+      },
+      "value": {
+        "kind": "bitxor",
+        "args": [
+          {
+            "kind": "ref",
+            "name": "raw_data"
+          },
+          {
+            "kind": "cond",
+            "args": [
+              {
+                "kind": "ref",
+                "name": "fault"
+              },
+              {
+                "kind": "const",
+                "bits": "0000000000000001"
+              },
+              {
+                "kind": "const",
+                "bits": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "clock": "clk",
+  "body": {
+    "kind": "if",
+    "condition": {
+      "kind": "ref",
+      "name": "rst"
+    },
+    "then": {
+      "kind": "block",
+      "items": [
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "m_axis_tvalid"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "temp_valid"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "raw_data"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "m_axis_tkeep"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "m_axis_tlast"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "m_axis_tid"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "m_axis_tdest"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "m_axis_tuser"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "temp_data"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0000000000000000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "temp_keep"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "temp_last"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "temp_id"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "temp_dest"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "0000"
+          }
+        },
+        {
+          "kind": "nba",
+          "target": {
+            "kind": "ref",
+            "name": "temp_user"
+          },
+          "value": {
+            "kind": "const",
+            "bits": "00"
+          }
+        }
+      ]
+    },
+    "else": {
+      "kind": "block",
+      "items": [
+        {
+          "kind": "if",
+          "condition": {
+            "kind": "ref",
+            "name": "temp_valid"
+          },
+          "then": {
+            "kind": "if",
+            "condition": {
+              "kind": "ref",
+              "name": "m_axis_tready"
+            },
+            "then": {
+              "kind": "block",
+              "items": [
+                {
+                  "kind": "nba",
+                  "target": {
+                    "kind": "ref",
+                    "name": "raw_data"
+                  },
+                  "value": {
+                    "kind": "ref",
+                    "name": "temp_data"
+                  }
+                },
+                {
+                  "kind": "nba",
+                  "target": {
+                    "kind": "ref",
+                    "name": "m_axis_tkeep"
+                  },
+                  "value": {
+                    "kind": "ref",
+                    "name": "temp_keep"
+                  }
+                },
+                {
+                  "kind": "nba",
+                  "target": {
+                    "kind": "ref",
+                    "name": "m_axis_tlast"
+                  },
+                  "value": {
+                    "kind": "ref",
+                    "name": "temp_last"
+                  }
+                },
+                {
+                  "kind": "nba",
+                  "target": {
+                    "kind": "ref",
+                    "name": "m_axis_tid"
+                  },
+                  "value": {
+                    "kind": "ref",
+                    "name": "temp_id"
+                  }
+                },
+                {
+                  "kind": "nba",
+                  "target": {
+                    "kind": "ref",
+                    "name": "m_axis_tdest"
+                  },
+                  "value": {
+                    "kind": "ref",
+                    "name": "temp_dest"
+                  }
+                },
+                {
+                  "kind": "nba",
+                  "target": {
+                    "kind": "ref",
+                    "name": "m_axis_tuser"
+                  },
+                  "value": {
+                    "kind": "ref",
+                    "name": "temp_user"
+                  }
+                },
+                {
+                  "kind": "nba",
+                  "target": {
+                    "kind": "ref",
+                    "name": "m_axis_tvalid"
+                  },
+                  "value": {
+                    "kind": "const",
+                    "bits": "1"
+                  }
+                },
+                {
+                  "kind": "nba",
+                  "target": {
+                    "kind": "ref",
+                    "name": "temp_valid"
+                  },
+                  "value": {
+                    "kind": "const",
+                    "bits": "0"
+                  }
+                }
+              ]
+            },
+            "else": {
+              "kind": "block",
+              "items": []
+            }
+          },
+          "else": {
+            "kind": "if",
+            "condition": {
+              "kind": "and",
+              "args": [
+                {
+                  "kind": "ref",
+                  "name": "s_axis_tvalid"
+                },
+                {
+                  "kind": "ref",
+                  "name": "s_axis_tready"
+                }
+              ]
+            },
+            "then": {
+              "kind": "if",
+              "condition": {
+                "kind": "or",
+                "args": [
+                  {
+                    "kind": "not",
+                    "args": [
+                      {
+                        "kind": "ref",
+                        "name": "m_axis_tvalid"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "ref",
+                    "name": "m_axis_tready"
+                  }
+                ]
+              },
+              "then": {
+                "kind": "block",
+                "items": [
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "raw_data"
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "s_axis_tdata"
+                    }
+                  },
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "m_axis_tkeep"
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "s_axis_tkeep"
+                    }
+                  },
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "m_axis_tlast"
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "s_axis_tlast"
+                    }
+                  },
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "m_axis_tid"
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "s_axis_tid"
+                    }
+                  },
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "m_axis_tdest"
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "s_axis_tdest"
+                    }
+                  },
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "m_axis_tuser"
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "s_axis_tuser"
+                    }
+                  },
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "m_axis_tvalid"
+                    },
+                    "value": {
+                      "kind": "const",
+                      "bits": "1"
+                    }
+                  }
+                ]
+              },
+              "else": {
+                "kind": "block",
+                "items": [
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "temp_data"
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "s_axis_tdata"
+                    }
+                  },
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "temp_keep"
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "s_axis_tkeep"
+                    }
+                  },
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "temp_last"
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "s_axis_tlast"
+                    }
+                  },
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "temp_id"
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "s_axis_tid"
+                    }
+                  },
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "temp_dest"
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "s_axis_tdest"
+                    }
+                  },
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "temp_user"
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "s_axis_tuser"
+                    }
+                  },
+                  {
+                    "kind": "nba",
+                    "target": {
+                      "kind": "ref",
+                      "name": "temp_valid"
+                    },
+                    "value": {
+                      "kind": "const",
+                      "bits": "1"
+                    }
+                  }
+                ]
+              }
+            },
+            "else": {
+              "kind": "if",
+              "condition": {
+                "kind": "ref",
+                "name": "m_axis_tready"
+              },
+              "then": {
+                "kind": "nba",
+                "target": {
+                  "kind": "ref",
+                  "name": "m_axis_tvalid"
+                },
+                "value": {
+                  "kind": "const",
+                  "bits": "0"
+                }
+              },
+              "else": {
+                "kind": "block",
+                "items": []
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
