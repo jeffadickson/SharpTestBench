@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace SharpTestBench.Protocols;
 
 /// <summary>One AXI-Stream beat carrying fixed-width data and optional packet boundary marker.</summary>
@@ -145,5 +147,695 @@ public sealed class AxiStreamSlave<WData> where WData : struct, IWidth
         }
         tready.Write(false);
         return [.. received];
+    }
+}
+
+/// <summary>Packet frame container with per-byte <c>tkeep</c>, <c>tid</c>, <c>tdest</c>, <c>tuser</c> sidebands and simulation timestamps (matching <c>cocotbext.axi.AxiStreamFrame</c>).</summary>
+public sealed class AxiStreamFrame
+{
+    /// <summary>Frame payload bytes.</summary>
+    public byte[] Data { get; set; }
+
+    /// <summary>Optional per-byte <c>tkeep</c> qualifiers (null implies all bytes kept).</summary>
+    public bool[]? Keep { get; set; }
+
+    /// <summary>Optional per-byte <c>tid</c> values.</summary>
+    public BigInteger[]? Id { get; set; }
+
+    /// <summary>Optional per-byte <c>tdest</c> values.</summary>
+    public BigInteger[]? Dest { get; set; }
+
+    /// <summary>Optional per-byte <c>tuser</c> values.</summary>
+    public BigInteger[]? User { get; set; }
+
+    /// <summary>Simulation timestamp (ps) of the first transferred beat.</summary>
+    public ulong SimTimeStart { get; set; }
+
+    /// <summary>Simulation timestamp (ps) of the last transferred beat.</summary>
+    public ulong SimTimeEnd { get; set; }
+
+    /// <summary>Optional completion source resolved with this frame once transmission finishes.</summary>
+    public TaskCompletionSource<AxiStreamFrame>? TxComplete { get; set; }
+
+    /// <summary>Creates an <see cref="AxiStreamFrame"/> from <paramref name="data"/> and optional sidebands.</summary>
+    public AxiStreamFrame(
+        byte[] data,
+        bool[]? keep = null,
+        BigInteger[]? id = null,
+        BigInteger[]? dest = null,
+        BigInteger[]? user = null,
+        TaskCompletionSource<AxiStreamFrame>? txComplete = null)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        Data = (byte[])data.Clone();
+        Keep = keep is null ? null : (bool[])keep.Clone();
+        Id = id is null ? null : (BigInteger[])id.Clone();
+        Dest = dest is null ? null : (BigInteger[])dest.Clone();
+        User = user is null ? null : (BigInteger[])user.Clone();
+        TxComplete = txComplete;
+    }
+
+    /// <summary>Creates an <see cref="AxiStreamFrame"/> with scalar <c>tid</c>/<c>tdest</c>/<c>tuser</c> applied across all bytes.</summary>
+    public AxiStreamFrame(
+        ReadOnlySpan<byte> data,
+        BigInteger? id = null,
+        BigInteger? dest = null,
+        BigInteger? user = null,
+        TaskCompletionSource<AxiStreamFrame>? txComplete = null)
+    {
+        Data = data.ToArray();
+        int n = Data.Length;
+        if (id.HasValue) { Id = new BigInteger[n]; Array.Fill(Id, id.Value); }
+        if (dest.HasValue) { Dest = new BigInteger[n]; Array.Fill(Dest, dest.Value); }
+        if (user.HasValue) { User = new BigInteger[n]; Array.Fill(User, user.Value); }
+        TxComplete = txComplete;
+    }
+
+    /// <summary>Strips disabled bytes where <see cref="Keep"/> is false and compacts corresponding sideband arrays in place.</summary>
+    public void Compact()
+    {
+        if (Keep is null) return;
+        int len = Math.Min(Data.Length, Keep.Length);
+        var outData = new List<byte>(len);
+        var outId = Id is not null ? new List<BigInteger>(len) : null;
+        var outDest = Dest is not null ? new List<BigInteger>(len) : null;
+        var outUser = User is not null ? new List<BigInteger>(len) : null;
+        for (int i = 0; i < len; i++)
+        {
+            if (!Keep[i]) continue;
+            outData.Add(Data[i]);
+            if (outId is not null && i < Id!.Length) outId.Add(Id[i]);
+            if (outDest is not null && i < Dest!.Length) outDest.Add(Dest[i]);
+            if (outUser is not null && i < User!.Length) outUser.Add(User[i]);
+        }
+        Data = [.. outData];
+        Keep = null;
+        if (outId is not null) Id = [.. outId];
+        if (outDest is not null) Dest = [.. outDest];
+        if (outUser is not null) User = [.. outUser];
+    }
+}
+
+/// <summary>Arbitrary-width AMBA AXI-Stream signal bundle supporting <c>tkeep</c>, <c>tstrb</c>, <c>tid</c>, <c>tdest</c>, <c>tuser</c>, reset, and <c>FromPrefix</c> discovery.</summary>
+public sealed class AxiStreamBus
+{
+    /// <summary>Shared AXI-Stream clock.</summary>
+    public required IProtocolClock Clock { get; init; }
+    /// <summary>Optional reset pin.</summary>
+    public IBitPin? Reset { get; init; }
+    /// <summary>True when <see cref="Reset"/> is active-high.</summary>
+    public bool ResetActiveHigh { get; init; }
+
+    /// <summary>Payload data (<c>tdata</c>).</summary>
+    public required IWideVectorPin TData { get; init; }
+    /// <summary>Transfer valid (<c>tvalid</c>).</summary>
+    public required IBitPin TValid { get; init; }
+    /// <summary>Optional receiver ready (<c>tready</c>).</summary>
+    public IBitPin? TReady { get; init; }
+    /// <summary>Optional packet end (<c>tlast</c>).</summary>
+    public IBitPin? TLast { get; init; }
+    /// <summary>Optional byte-lane qualifier (<c>tkeep</c>).</summary>
+    public IWideVectorPin? TKeep { get; init; }
+    /// <summary>Optional strobe (<c>tstrb</c>).</summary>
+    public IWideVectorPin? TStrb { get; init; }
+    /// <summary>Optional stream ID (<c>tid</c>).</summary>
+    public IWideVectorPin? TId { get; init; }
+    /// <summary>Optional stream destination (<c>tdest</c>).</summary>
+    public IWideVectorPin? TDest { get; init; }
+    /// <summary>Optional user sideband (<c>tuser</c>).</summary>
+    public IWideVectorPin? TUser { get; init; }
+
+    /// <summary>Number of byte lanes per beat.</summary>
+    public int ByteLanes => TKeep?.Width ?? Math.Max(1, TData.Width / 8);
+
+    /// <summary>True when <see cref="Reset"/> is asserted.</summary>
+    public bool IsInReset => Reset is not null && (Reset.Read() == ResetActiveHigh);
+
+    /// <summary>Auto-wires an <see cref="AxiStreamBus"/> using <paramref name="resolver"/> and <paramref name="prefix"/>.</summary>
+    public static AxiStreamBus FromPrefix(IPinResolver resolver, IProtocolClock clock, string prefix = "", IBitPin? reset = null, bool resetActiveHigh = false)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        ArgumentNullException.ThrowIfNull(clock);
+        IBitPin? rst = reset ?? resolver.OptionalBit(prefix, "rst", "reset", "aresetn", "rst_n", "reset_n");
+        if (rst is null && !string.IsNullOrEmpty(prefix))
+            rst = resolver.OptionalBit("", "rst", "reset", "aresetn", "rst_n", "reset_n");
+        return new AxiStreamBus
+        {
+            Clock = clock,
+            Reset = rst,
+            ResetActiveHigh = resetActiveHigh,
+            TData = resolver.RequireWide(prefix, "tdata"),
+            TValid = resolver.RequireBit(prefix, "tvalid"),
+            TReady = resolver.OptionalBit(prefix, "tready"),
+            TLast = resolver.OptionalBit(prefix, "tlast"),
+            TKeep = resolver.OptionalWide(prefix, "tkeep"),
+            TStrb = resolver.OptionalWide(prefix, "tstrb"),
+            TId = resolver.OptionalWide(prefix, "tid"),
+            TDest = resolver.OptionalWide(prefix, "tdest"),
+            TUser = resolver.OptionalWide(prefix, "tuser")
+        };
+    }
+
+    /// <summary>Auto-wires an <see cref="AxiStreamBus"/> from a live HDL <see cref="HdlObject"/> scope.</summary>
+    public static AxiStreamBus FromPrefix(HdlObject scope, IProtocolClock clock, string prefix = "", IBitPin? reset = null, bool resetActiveHigh = false)
+        => FromPrefix(new HdlPinResolver(scope), clock, prefix, reset, resetActiveHigh);
+
+    /// <summary>Auto-wires an <see cref="AxiStreamBus"/> from a <see cref="DirectSimSession"/>.</summary>
+    public static AxiStreamBus FromPrefix(DirectSimSession session, DirectProtocolClock clock, string prefix = "", IBitPin? reset = null, bool resetActiveHigh = false)
+        => FromPrefix(new DirectPinResolver(session, clock), clock, prefix, reset, resetActiveHigh);
+}
+
+/// <summary>Queued, zero-bubble, arbitrary-width AXI-Stream source driving multi-lane frames with <c>tkeep</c>/<c>tid</c>/<c>tdest</c>/<c>tuser</c> and idle insertion.</summary>
+public sealed class AxiStreamSource : IDisposable
+{
+    readonly AxiStreamBus bus;
+    readonly int lanes;
+    readonly Queue<BeatItem> beatQueue = new();
+    readonly List<TaskCompletionSource> spaceWaiters = [];
+    readonly List<TaskCompletionSource> idleWaiters = [];
+    long queuedBytes;
+    int queuedFrames;
+    bool active;
+    bool started;
+    readonly CancellationTokenSource internalCts = new();
+    Task? loopTask;
+
+    sealed record BeatItem(
+        BigInteger Data,
+        BigInteger Keep,
+        bool Last,
+        BigInteger Id,
+        BigInteger Dest,
+        BigInteger User,
+        int PayloadBytes,
+        AxiStreamFrame? Frame,
+        bool IsFirstOfFrame,
+        bool IsLastOfFrame);
+
+    /// <summary>Creates an AXI-Stream source driver bound to <paramref name="bus"/>.</summary>
+    public AxiStreamSource(AxiStreamBus bus)
+    {
+        this.bus = bus ?? throw new ArgumentNullException(nameof(bus));
+        lanes = bus.ByteLanes;
+        this.bus.TValid.Write(false);
+        this.bus.TLast?.Write(false);
+    }
+
+    /// <summary>Pause generator inserting idle (<c>tvalid=0</c>) cycles between beats.</summary>
+    public PauseGenerator Pause { get; set; } = PauseGenerator.Never;
+
+    /// <summary>Optional byte occupancy limit before <see cref="SendAsync(AxiStreamFrame, CancellationToken)"/> awaits queue drain.</summary>
+    public long? QueueOccupancyLimitBytes { get; set; }
+
+    /// <summary>Optional frame occupancy limit before <see cref="SendAsync(AxiStreamFrame, CancellationToken)"/> awaits queue drain.</summary>
+    public int? QueueOccupancyLimitFrames { get; set; }
+
+    /// <summary>Queued payload bytes awaiting transmission.</summary>
+    public long QueueOccupancyBytes => queuedBytes;
+
+    /// <summary>Queued complete frames awaiting transmission.</summary>
+    public int QueueOccupancyFrames => queuedFrames;
+
+    /// <summary>Remaining queued beat count.</summary>
+    public int Count => beatQueue.Count;
+
+    /// <summary>True when the transmit queue is empty.</summary>
+    public bool Empty => beatQueue.Count == 0;
+
+    /// <summary>True when configured occupancy limits are currently reached.</summary>
+    public bool Full =>
+        (QueueOccupancyLimitBytes.HasValue && queuedBytes >= QueueOccupancyLimitBytes.Value) ||
+        (QueueOccupancyLimitFrames.HasValue && queuedFrames >= QueueOccupancyLimitFrames.Value);
+
+    /// <summary>True when no transfer is active and the queue is empty.</summary>
+    public bool Idle => !active && beatQueue.Count == 0;
+
+    /// <summary>Enqueues a frame immediately without waiting.</summary>
+    public void SendNowait(AxiStreamFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        EnsureStarted();
+        EnqueueFrame(frame);
+    }
+
+    /// <summary>Enqueues raw bytes as a single frame without waiting.</summary>
+    public void SendNowait(ReadOnlySpan<byte> data) => SendNowait(new AxiStreamFrame(data));
+
+    /// <summary>Enqueues a frame, waiting first if queue occupancy limits are met.</summary>
+    public async Task SendAsync(AxiStreamFrame frame, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        EnsureStarted();
+        while (Full)
+        {
+            ct.ThrowIfCancellationRequested();
+            var tcs = new TaskCompletionSource(TaskCreationOptions.None);
+            spaceWaiters.Add(tcs);
+            using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
+            await tcs.Task;
+        }
+        EnqueueFrame(frame);
+    }
+
+    /// <summary>Enqueues raw bytes as a single frame, honoring occupancy limits.</summary>
+    public Task SendAsync(ReadOnlySpan<byte> data, CancellationToken ct = default) => SendAsync(new AxiStreamFrame(data.ToArray()), ct);
+
+    /// <summary>Alias for <see cref="SendAsync(AxiStreamFrame, CancellationToken)"/> matching <c>cocotbext-axi</c>.</summary>
+    public Task WriteAsync(AxiStreamFrame frame, CancellationToken ct = default) => SendAsync(frame, ct);
+
+    /// <summary>Alias for <see cref="SendAsync(ReadOnlySpan{byte}, CancellationToken)"/> matching <c>cocotbext-axi</c>.</summary>
+    public Task WriteAsync(ReadOnlySpan<byte> data, CancellationToken ct = default) => SendAsync(data, ct);
+
+    /// <summary>Drops all queued beats.</summary>
+    public void Clear()
+    {
+        beatQueue.Clear();
+        queuedBytes = 0;
+        queuedFrames = 0;
+        NotifySpace();
+        NotifyIdle();
+    }
+
+    /// <summary>Waits until all queued frames have completed transmission.</summary>
+    public Task WaitIdleAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (Idle) return Task.CompletedTask;
+        var tcs = new TaskCompletionSource(TaskCreationOptions.None);
+        idleWaiters.Add(tcs);
+        if (ct.CanBeCanceled)
+        {
+            var reg = ct.Register(() => tcs.TrySetCanceled(ct));
+            _ = tcs.Task.ContinueWith(_ => reg.Dispose(), TaskScheduler.Default);
+        }
+        return tcs.Task;
+    }
+
+    void EnqueueFrame(AxiStreamFrame frame)
+    {
+        byte[] data = frame.Data;
+        int totalBeats = Math.Max(1, (data.Length + lanes - 1) / lanes);
+        queuedBytes += data.Length;
+        queuedFrames++;
+
+        for (int b = 0; b < totalBeats; b++)
+        {
+            BigInteger word = BigInteger.Zero;
+            BigInteger keep = BigInteger.Zero;
+            BigInteger id = BigInteger.Zero;
+            BigInteger dest = BigInteger.Zero;
+            BigInteger user = BigInteger.Zero;
+            int beatBytes = 0;
+
+            for (int lane = 0; lane < lanes; lane++)
+            {
+                int idx = b * lanes + lane;
+                if (idx >= data.Length) break;
+                bool keepByte = frame.Keep is null || (idx < frame.Keep.Length && frame.Keep[idx]);
+                word |= new BigInteger(data[idx]) << (lane * 8);
+                if (keepByte) keep |= BigInteger.One << lane;
+                if (frame.Id is not null && idx < frame.Id.Length) id = frame.Id[idx];
+                if (frame.Dest is not null && idx < frame.Dest.Length) dest = frame.Dest[idx];
+                if (frame.User is not null && idx < frame.User.Length) user = frame.User[idx];
+                beatBytes++;
+            }
+
+            beatQueue.Enqueue(new BeatItem(
+                word, keep, b == totalBeats - 1, id, dest, user, beatBytes,
+                frame, b == 0, b == totalBeats - 1));
+        }
+    }
+
+    void EnsureStarted()
+    {
+        if (started) return;
+        started = true;
+        loopTask = DriveLoopAsync(internalCts.Token);
+    }
+
+    async Task DriveLoopAsync(CancellationToken ct)
+    {
+        ulong cycle = 0;
+        while (!ct.IsCancellationRequested)
+        {
+            if (bus.IsInReset)
+            {
+                bus.TValid.Write(false);
+                bus.TLast?.Write(false);
+                active = false;
+                await bus.Clock.RisingEdgeAsync(ct);
+                continue;
+            }
+
+            if (!active && beatQueue.Count > 0 && !Pause.ShouldPause(cycle))
+            {
+                DriveBeat(beatQueue.Peek());
+                active = true;
+                if (beatQueue.Peek().IsFirstOfFrame)
+                    beatQueue.Peek().Frame!.SimTimeStart = bus.Clock.CurrentTimePs;
+            }
+
+            cycle++;
+            await bus.Clock.RisingEdgeAsync(ct);
+
+            if (active && (bus.TReady is null || bus.TReady.Read()))
+            {
+                var done = beatQueue.Dequeue();
+                queuedBytes = Math.Max(0, queuedBytes - done.PayloadBytes);
+                if (done.IsLastOfFrame)
+                {
+                    queuedFrames = Math.Max(0, queuedFrames - 1);
+                    if (done.Frame is not null)
+                    {
+                        done.Frame.SimTimeEnd = bus.Clock.CurrentTimePs;
+                        done.Frame.TxComplete?.TrySetResult(done.Frame);
+                    }
+                }
+                NotifySpace();
+                active = false;
+
+                if (beatQueue.Count > 0 && !Pause.ShouldPause(cycle))
+                {
+                    var next = beatQueue.Peek();
+                    DriveBeat(next);
+                    active = true;
+                    if (next.IsFirstOfFrame && next.Frame is not null)
+                        next.Frame.SimTimeStart = bus.Clock.CurrentTimePs;
+                }
+                else
+                {
+                    bus.TValid.Write(false);
+                    bus.TLast?.Write(false);
+                    NotifyIdle();
+                }
+            }
+        }
+    }
+
+    void DriveBeat(BeatItem b)
+    {
+        bus.TData.WriteBigInt(b.Data);
+        bus.TKeep?.WriteBigInt(b.Keep);
+        bus.TStrb?.WriteBigInt(b.Keep);
+        bus.TId?.WriteBigInt(b.Id);
+        bus.TDest?.WriteBigInt(b.Dest);
+        bus.TUser?.WriteBigInt(b.User);
+        bus.TLast?.Write(b.Last);
+        bus.TValid.Write(true);
+    }
+
+    void NotifySpace()
+    {
+        if (Full || spaceWaiters.Count == 0) return;
+        var arr = spaceWaiters.ToArray();
+        spaceWaiters.Clear();
+        foreach (var w in arr) w.TrySetResult();
+    }
+
+    void NotifyIdle()
+    {
+        if (!Idle || idleWaiters.Count == 0) return;
+        var arr = idleWaiters.ToArray();
+        idleWaiters.Clear();
+        foreach (var w in arr) w.TrySetResult();
+    }
+
+    /// <summary>Stops the source driver task.</summary>
+    public void Dispose()
+    {
+        internalCts.Cancel();
+        internalCts.Dispose();
+    }
+}
+
+/// <summary>Queued, arbitrary-width AXI-Stream sink receiving packet frames and byte streams with configurable backpressure.</summary>
+public sealed class AxiStreamSink : IDisposable
+{
+    readonly AxiStreamBus bus;
+    readonly int lanes;
+    readonly Queue<AxiStreamFrame> rxQueue = new();
+    readonly Queue<byte> byteBuffer = new();
+    readonly List<TaskCompletionSource> rxWaiters = [];
+
+    bool started;
+    readonly CancellationTokenSource internalCts = new();
+    Task? loopTask;
+
+    /// <summary>Creates an AXI-Stream sink bound to <paramref name="bus"/>.</summary>
+    public AxiStreamSink(AxiStreamBus bus, PauseGenerator? pauseGenerator = null)
+    {
+        this.bus = bus ?? throw new ArgumentNullException(nameof(bus));
+        lanes = bus.ByteLanes;
+        Pause = pauseGenerator ?? PauseGenerator.Never;
+        this.bus.TReady?.Write(false);
+    }
+
+    /// <summary>Backpressure pause generator controlling <c>tready</c>.</summary>
+    public PauseGenerator Pause { get; set; }
+
+    /// <summary>Number of complete frames currently in the receive queue.</summary>
+    public int Count => rxQueue.Count;
+
+    /// <summary>True when no complete frames are queued.</summary>
+    public bool Empty => rxQueue.Count == 0;
+
+    /// <summary>Starts the receiver loop immediately (also called automatically by <see cref="RecvAsync"/> / <see cref="ReadAsync"/>).</summary>
+    public void Start() => EnsureStarted();
+
+    /// <summary>Attempts to dequeue the next received frame without waiting.</summary>
+    public AxiStreamFrame? RecvNowait(bool compact = true)
+    {
+        EnsureStarted();
+        if (rxQueue.Count == 0) return null;
+        var f = rxQueue.Dequeue();
+        if (compact) f.Compact();
+        return f;
+    }
+
+    /// <summary>Awaits and returns the next complete received <see cref="AxiStreamFrame"/>.</summary>
+    public async Task<AxiStreamFrame> RecvAsync(bool compact = true, CancellationToken ct = default)
+    {
+        EnsureStarted();
+        while (rxQueue.Count == 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            var tcs = new TaskCompletionSource(TaskCreationOptions.None);
+            rxWaiters.Add(tcs);
+            using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
+            await tcs.Task;
+        }
+        var f = rxQueue.Dequeue();
+        if (compact) f.Compact();
+        return f;
+    }
+
+    /// <summary>Reads up to <paramref name="count"/> bytes from coalesced received frames without blocking.</summary>
+    public byte[] ReadNowait(int count = -1)
+    {
+        DrainFramesToBytes();
+        int take = count < 0 ? byteBuffer.Count : Math.Min(count, byteBuffer.Count);
+        byte[] result = new byte[take];
+        for (int i = 0; i < take; i++) result[i] = byteBuffer.Dequeue();
+        return result;
+    }
+
+    /// <summary>Reads <paramref name="count"/> bytes from coalesced received frames, waiting as needed.</summary>
+    public async Task<byte[]> ReadAsync(int count, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        EnsureStarted();
+        if (count == 0) return [];
+        var result = new List<byte>(count);
+        while (result.Count < count)
+        {
+            DrainFramesToBytes();
+            while (byteBuffer.Count > 0 && result.Count < count)
+                result.Add(byteBuffer.Dequeue());
+            if (result.Count >= count) break;
+            var frame = await RecvAsync(compact: true, ct);
+            foreach (byte b in frame.Data) byteBuffer.Enqueue(b);
+        }
+        return [.. result];
+    }
+
+    /// <summary>Clears all queued frames and byte buffers.</summary>
+    public void Clear()
+    {
+        rxQueue.Clear();
+        byteBuffer.Clear();
+    }
+
+    void DrainFramesToBytes()
+    {
+        while (rxQueue.Count > 0)
+        {
+            var f = rxQueue.Dequeue();
+            f.Compact();
+            foreach (byte b in f.Data) byteBuffer.Enqueue(b);
+        }
+    }
+
+    void EnsureStarted()
+    {
+        if (started) return;
+        started = true;
+        loopTask = RecvLoopAsync(internalCts.Token);
+    }
+
+    async Task RecvLoopAsync(CancellationToken ct)
+    {
+        ulong cycle = 0;
+        var curData = new List<byte>();
+        var curKeep = new List<bool>();
+        var curId = bus.TId is not null ? new List<BigInteger>() : null;
+        var curDest = bus.TDest is not null ? new List<BigInteger>() : null;
+        var curUser = bus.TUser is not null ? new List<BigInteger>() : null;
+        ulong startPs = 0;
+        byte[] scratch = new byte[lanes];
+
+        while (!ct.IsCancellationRequested)
+        {
+            if (bus.IsInReset)
+            {
+                bus.TReady?.Write(false);
+                curData.Clear(); curKeep.Clear(); curId?.Clear(); curDest?.Clear(); curUser?.Clear();
+                await bus.Clock.RisingEdgeAsync(ct);
+                continue;
+            }
+            bool ready = !Pause.ShouldPause(cycle++);
+            bus.TReady?.Write(ready);
+            await bus.Clock.RisingEdgeAsync(ct);
+            if (ready && bus.TValid.Read())
+            {
+                if (curData.Count == 0) startPs = bus.Clock.CurrentTimePs;
+                bus.TData.ReadBytes(scratch);
+                BigInteger keepMask = bus.TKeep?.ReadBigInt() ?? ((BigInteger.One << lanes) - 1);
+                BigInteger tid = bus.TId?.ReadBigInt() ?? BigInteger.Zero;
+                BigInteger tdest = bus.TDest?.ReadBigInt() ?? BigInteger.Zero;
+                BigInteger tuser = bus.TUser?.ReadBigInt() ?? BigInteger.Zero;
+                bool last = bus.TLast?.Read() ?? true;
+
+                for (int lane = 0; lane < lanes; lane++)
+                {
+                    curData.Add(scratch[lane]);
+                    curKeep.Add(!((keepMask >> lane) & BigInteger.One).IsZero);
+                    curId?.Add(tid);
+                    curDest?.Add(tdest);
+                    curUser?.Add(tuser);
+                }
+
+                if (last)
+                {
+                    var frame = new AxiStreamFrame(
+                        [.. curData],
+                        [.. curKeep],
+                        curId is null ? null : [.. curId],
+                        curDest is null ? null : [.. curDest],
+                        curUser is null ? null : [.. curUser])
+                    {
+                        SimTimeStart = startPs,
+                        SimTimeEnd = bus.Clock.CurrentTimePs
+                    };
+                    rxQueue.Enqueue(frame);
+                    curData.Clear(); curKeep.Clear(); curId?.Clear(); curDest?.Clear(); curUser?.Clear();
+                    var waiters = rxWaiters.ToArray();
+                    rxWaiters.Clear();
+                    foreach (var w in waiters) w.TrySetResult();
+                }
+            }
+        }
+    }
+
+    /// <summary>Stops the sink receiver task.</summary>
+    public void Dispose()
+    {
+        internalCts.Cancel();
+        internalCts.Dispose();
+    }
+}
+
+/// <summary>Passive AXI-Stream bus monitor capturing frames without driving <c>tready</c> or <c>tvalid</c>.</summary>
+public sealed class AxiStreamMonitor
+{
+    readonly AxiStreamBus bus;
+    readonly List<AxiStreamFrame> frames = [];
+
+    /// <summary>Creates a passive AXI-Stream monitor bound to <paramref name="bus"/>.</summary>
+    public AxiStreamMonitor(AxiStreamBus bus) =>
+        this.bus = bus ?? throw new ArgumentNullException(nameof(bus));
+
+    /// <summary>All complete frames captured on the bus.</summary>
+    public IReadOnlyList<AxiStreamFrame> ObservedFrames => frames;
+
+    /// <summary>Event raised whenever a complete frame (<c>tlast</c> or single-beat) completes.</summary>
+    public event Action<AxiStreamFrame>? FrameObserved;
+
+    /// <summary>Monitors the stream passively until <paramref name="ct"/> is cancelled.</summary>
+    public async Task MonitorAsync(CancellationToken ct, bool compact = true)
+    {
+        int lanes = bus.ByteLanes;
+        var curData = new List<byte>();
+        var curKeep = new List<bool>();
+        var curId = bus.TId is not null ? new List<BigInteger>() : null;
+        var curDest = bus.TDest is not null ? new List<BigInteger>() : null;
+        var curUser = bus.TUser is not null ? new List<BigInteger>() : null;
+        ulong startPs = 0;
+        byte[] scratch = new byte[lanes];
+        bool prevValid = false, prevReady = false;
+
+        while (!ct.IsCancellationRequested)
+        {
+            await bus.Clock.RisingEdgeAsync(ct);
+            if (bus.IsInReset)
+            {
+                curData.Clear(); curKeep.Clear(); curId?.Clear(); curDest?.Clear(); curUser?.Clear();
+                prevValid = prevReady = false;
+                continue;
+            }
+            bool valid = bus.TValid.Read();
+            bool ready = bus.TReady?.Read() ?? true;
+            if (prevValid && !prevReady && !valid)
+                throw new InvalidOperationException("AXI-Stream protocol violation: TVALID deasserted before TREADY.");
+            prevValid = valid;
+            prevReady = ready;
+
+            if (valid && ready)
+            {
+                if (curData.Count == 0) startPs = bus.Clock.CurrentTimePs;
+                bus.TData.ReadBytes(scratch);
+                BigInteger keepMask = bus.TKeep?.ReadBigInt() ?? ((BigInteger.One << lanes) - 1);
+                BigInteger tid = bus.TId?.ReadBigInt() ?? BigInteger.Zero;
+                BigInteger tdest = bus.TDest?.ReadBigInt() ?? BigInteger.Zero;
+                BigInteger tuser = bus.TUser?.ReadBigInt() ?? BigInteger.Zero;
+                bool last = bus.TLast?.Read() ?? true;
+
+                for (int lane = 0; lane < lanes; lane++)
+                {
+                    curData.Add(scratch[lane]);
+                    curKeep.Add(!((keepMask >> lane) & BigInteger.One).IsZero);
+                    curId?.Add(tid);
+                    curDest?.Add(tdest);
+                    curUser?.Add(tuser);
+                }
+
+                if (last)
+                {
+                    var frame = new AxiStreamFrame(
+                        [.. curData],
+                        [.. curKeep],
+                        curId is null ? null : [.. curId],
+                        curDest is null ? null : [.. curDest],
+                        curUser is null ? null : [.. curUser])
+                    {
+                        SimTimeStart = startPs,
+                        SimTimeEnd = bus.Clock.CurrentTimePs
+                    };
+                    if (compact) frame.Compact();
+                    frames.Add(frame);
+                    FrameObserved?.Invoke(frame);
+                    curData.Clear(); curKeep.Clear(); curId?.Clear(); curDest?.Clear(); curUser?.Clear();
+                }
+            }
+        }
     }
 }

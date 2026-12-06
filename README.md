@@ -43,7 +43,7 @@ See [migration and examples](docs/MIGRATION_0_8.md).
 - Checked fixed-width signed/unsigned types, four-state bit vectors, nine-state
   logic operators and immutable logic arrays, HDL range-aware value arrays.
 - Strict signed/unsigned signal APIs; unavailable signedness is reported explicitly.
-- Protocol VIPs (`SharpTestBench.Protocols`): AXI4 Full, AXI-Stream, AXI4-Lite, APB, Wishbone, SPI, UART, I2C, TileLink-UL, Ethernet II CRC-32, and UVM-lite (`TransactionDriver`, `OutOfOrderScoreboard`, `VirtualSequencer`).
+- Protocol VIPs (`SharpTestBench.Protocols`): AXI4/AXI3/AXI4-Lite/AXI-Stream (`AddressSpace`, pipelined masters/slaves/RAMs/monitors, `FromPrefix`), PCIe Gen1–5 (`Tlp`, Config Space, `PcieRootComplex`, `PcieSwitch`, Endpoint/DMA/MSI/MSI-X, Xilinx US+ RQ/RC/CQ/CC, Intel S10/P-Tile), Ethernet (MII, GMII, RGMII DDR/SDR, XGMII 32/64b DIC/IFG, MAC, IEEE 1588 PTP, MDIO Cl.22/45), Serial (UART 5–9b/parity/break, I2C 7/10-bit/repeated-START/clock-stretch/Memory, SPI Master/Slave, QSPI Master/Flash), SoC buses (APB3/4, Wishbone B4 pipelined, TileLink-UL/UH/C, AHB/AHB-Lite, Avalon-MM/ST), Debug/Field/Memory (JTAG IEEE 1149.1, CAN 2.0/FD, USB 2.0 UTMI, SRAM/SDRAM/DDR3-4/HyperBus), `DirectSimSession` pin adapters, and UVM-lite (`TransactionDriver`, `OutOfOrderScoreboard`, `VirtualSequencer`).
 - Pure-C# GTKWave FST + VCD waveform diffing (`diff-sim`), timeline inspection (`inspect`), relational constraint solver (`ConstraintSolver`), and coverage-guided multi-core `ParallelRtlFuzzer`.
 - Complete XML API documentation across all four shipped libraries with zero `CS1591` warnings.
 

@@ -14,7 +14,7 @@ SharpTestBench replaces Python runtime-checked coroutines with compile-time widt
 | Signed signal | `dut.acc.value.signed_integer` | `acc.Read()` returning `SInt<W16>` |
 | Constrained random | External Python package | Built-in `ConstraintModel` + `CoverageGuidedGenerator<T>` |
 | Failure shrinking | Manual | Built-in `SequenceShrinker.ShrinkAsync` + `ParallelRtlFuzzer` |
-| Protocol VIPs | `cocotbext-axi`, `cocotbext-eth`, etc. | Built-in `SharpTestBench.Protocols` (AXI4 Full, AXI4-Lite, AXI-Stream, APB, Wishbone, TileLink-UL, SPI, UART, I2C, Ethernet CRC-32) |
+| Protocol VIPs | `cocotbext-axi`, `cocotbext-pcie`, `cocotbext-eth`, `cocotbext-uart`, `cocotbext-i2c` | Built-in `SharpTestBench.Protocols` (`AddressSpace`, pipelined AXI4/3/Lite/Stream, PCIe RC/Switch/EP/US+/S10/P-Tile, MII/GMII/RGMII/XGMII/MAC/PTP/MDIO, UART/I2C/SPI/QSPI, APB/Wishbone B4/TileLink-UH/C/AHB/Avalon, JTAG/CAN-FD/USB UTMI/SRAM/SDRAM/DDR/HyperBus) |
 | Register models | External PeakRDL plugin | Built-in Roslyn `.rdl` / `.ipxact.xml` generator (`RegisterAndStructGenerator`) |
 | Typed DUT handles | Dynamic attribute lookup | Built-in Roslyn `.sv` / `.v` / `.vhd` generator (`RtlPortGenerator`) |
 | Waveform diff & inspect | External GTKWave + scripts | Built-in `diff-sim` (`.vcd`/`.vcd.gz`/`.fst` X-optimism detector) & `inspect` (offline HTML5 Canvas viewer) |
@@ -64,4 +64,24 @@ dotnet new sharptestbench -n MyUartBench
 cd MyUartBench
 dotnet run -- --list-tests
 dotnet run
+```
+
+## `cocotbext-*` & SoC/Debug/Memory VIP Mapping
+
+| Python (`cocotbext-*`) | `SharpTestBench.Protocols` (C#) | Highlights |
+|---|---|---|
+| `cocotbext-axi` (`AxiBus`, `AxiMaster`, `AxiRam`, `AxiLiteMaster`, `AxiLiteRam`, `AxiStreamSource`/`Sink`, `AddressSpace`) | `Axi4Bus`/`Axi4PipelinedMaster`/`Axi4Ram`, `Axi3Master`/`Axi3Ram`, `AxiLiteBus`/`AxiLitePipelinedMaster`/`AxiLiteRam`/`AxiLiteMonitor`, `AxiStreamBus`/`AxiStreamSource`/`AxiStreamSink`/`AxiStreamMonitor`/`AxiStreamFrame`, `AddressSpace`/`SparseMemoryRegion`/`PeripheralRegion`/`MemoryPool` | Arbitrary bus widths (8–4096b), pipelined outstanding transactions, `FromPrefix` VPI & `DirectSimSession` auto-wiring, protocol checkers |
+| `cocotbext-pcie` (`RootComplex`, `Switch`, `Device`/`Endpoint`, `USPlusPcieDevice`, `S10PcieDevice`/`PTilePcieDevice`) | `Tlp`/ECRC, `PcieConfigSpace`, `PcieRootComplex`, `PcieSwitch`, `PcieEndpoint`/`PcieDevice`, `UltraScalePlusPcieDevice`, `Stratix10PcieDevice`, `PTilePcieDevice` | Gen1–5 TLP framing, BAR/bridge windows, DMA, peer-to-peer routing, MSI/MSI-X, Xilinx RQ/RC/CQ/CC, Intel Avalon-ST H-Tile/P-Tile |
+| `cocotbext-eth` (`MiiPhy`, `GmiiPhy`, `RgmiiPhy`, `XgmiiSource`/`Sink`, `PtpClock`, `MdioPhy`) | `EthFrame`, `MiiSource`/`MiiSink`/`MiiPhy`, `GmiiSource`/`GmiiSink`/`GmiiPhy`, `RgmiiSource`/`RgmiiSink`/`RgmiiPhy`, `XgmiiSource`/`XgmiiSink`, `EthMac`, `PtpClock`, `MdioMaster`/`MdioSlave`/`MdioPhy` | MII mode under GMII, DDR & SDR RGMII, 32/64-bit XGMII DIC/IFG, IEEE 1588 PTP timestamps, Clause 22 & 45 MDIO |
+| `cocotbext-uart` & `cocotbext-i2c` | `UartSource`/`UartSink`/`UartTransceiver`/`UartConfig`, `I2cMaster`/`I2cDevice`/`I2cMemory`, `SpiMaster`/`SpiSlave`, `QspiMaster`/`QspiFlashSlave` | 5–9 data bits, parity, break detection; 7/10-bit I2C, repeated START, clock stretching; QSPI 1/2/4-line JEDEC flash |
+| Wishbone, APB, TileLink, AHB, Avalon, Debug & Memory | `ApbMaster`/`ApbSlave`/`ApbMonitor`, `WishboneMaster`/`WishboneSlave` (B4 pipelined), `TileLinkMaster`/`TileLinkUHMaster`/`TileLinkCMaster`, `AhbMaster`/`AhbRam`/`AhbMonitor`, `AvalonMmMaster`/`AvalonMmRam`, `AvalonStSource`/`AvalonStSink`, `JtagMaster`/`JtagTapSlave`, `CanTransceiver`, `UsbUtmiHost`/`UsbUtmiDevice`, `SramModel`, `SdramModel`, `DdrMemoryModel`, `HyperBusMaster`/`HyperBusSlave` | Both `[SimTest]` live VPI (`SignalProtocolClock` + `FromPrefix`) and high-speed `[DirectSimTest]` (`DirectPinResolver`) |
+
+### Auto-Wiring with `FromPrefix` (Live VPI or `DirectSimSession`)
+
+```csharp
+var clock = new SignalProtocolClock(clk, ctx.Runtime);
+var bus = AxiLiteBus.FromPrefix(ctx.Dut, clock, prefix: "", reset: new SignalBitPin(rstN), resetActiveHigh: false);
+using var master = new AxiLitePipelinedMaster(bus);
+await master.InitWrite(0x10, new byte[] { 0xDE, 0xAD, 0xBE, 0xEF });
+var rd = await master.InitRead(0x10, 4);
 ```

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <LangVersion>15</LangVersion>
-    <Description>Typed IWidth-generic bus functional models (AXI-Stream, AXI4-Lite, APB, Wishbone) and scoreboards for SharpTestBench.</Description>
+    <Description>Typed IWidth-generic and arbitrary-width bus functional models, address-space/DMA memory models, and scoreboards covering AXI4/AXI3/AXI4-Lite/AXI-Stream (cocotbext-axi), PCIe Gen1-5 RC/Switch/Endpoint/Xilinx US+/Intel S10 &amp; P-Tile (cocotbext-pcie), Ethernet MII/GMII/RGMII/XGMII/MAC/PTP/MDIO (cocotbext-eth), UART/I2C/SPI/QSPI, APB3/4, Wishbone B4 pipelined, TileLink-UL/UH/C, AHB/AHB-Lite, Avalon-MM/ST, JTAG, CAN/CAN-FD, USB 2.0 UTMI, and SRAM/SDRAM/DDR3-4/HyperBus for SharpTestBench.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>

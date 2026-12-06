@@ -33,6 +33,8 @@ def create_config() -> ProjectConfig:
             "tests/SharpTestBench.Tests/InnovationFeatureTests.cs",
             "tests/SharpTestBench.Tests/FlagshipFeatureTests.cs",
             "tests/SharpTestBench.Tests/ExtendedFlagshipTests.cs",
+            "tests/SharpTestBench.Tests/Protocol*.cs",
+            "tests/ProtocolRtlIntegration/**",
             "tests/SharpTestBench.Generators.Tests/RegisterAndStructGeneratorTests.cs",
             "tests/SharpTestBench.Generators.Tests/RtlPortGeneratorTests.cs",
             "tests/SharpTestBench.TestingPlatform.Tests/**",

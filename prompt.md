@@ -2,6 +2,32 @@
 
 Read this file at the start of every new chat, Codex session, or VS Code agent session. Before EVERY commit, update this file with the actual current work, validation, remaining tasks and delivery state. Commit the updated prompt with the work. Do not merely change a timestamp or copy old results as fresh validation.
 
+## Full `cocotbext-*` Protocol Parity, SoC/FPGA/Debug/Memory VIP Suite, DirectSim/VPI Auto-Wiring, and Live Icarus RTL Integration (2026-12-05)
+
+Base commit on `main`: `eb83008`. This commit builds on top of the zero-cocotb/zero-Python baseline (`STB-FLG-018`) to deliver complete C# parity with Alex Forencich's `cocotbext-*` ecosystems plus SoC, debug, field, and memory VIPs in `SharpTestBench.Protocols` (`STB-FLG-019`–`STB-FLG-023`), all compiling with `CS1591` & `TreatWarningsAsErrors=true` across `net10.0;net11.0`:
+- **`cocotbext-axi` Parity, `DirectSimSession` Adapters & AMBA/Wishbone VIPs (`STB-FLG-019`)**:
+  - Added `DirectProtocolClock`, `DirectBitPin`, `DirectVectorPin<W>`, `DirectWidePin`, and `DirectPinResolver` (`FromPrefix` across both live VPI `ModuleHandle` and `DirectSimSession`) in `src/SharpTestBench.Protocols/PortPins.cs`.
+  - Added `AddressSpace.cs` (`AddressSpace`, `MemoryRegion`, `SparseMemoryRegion`, `PeripheralRegion`, `MemoryWindow`, `MemoryPool`) for DMA/BAR/multi-region mapping.
+  - Added arbitrary-width `Axi4PipelinedMaster`, `Axi4Ram`, `Axi3Master`, `Axi3Ram`, `Axi3Bus` (`AxiExtended.cs`), `AxiLitePipelinedMaster`, `AxiLiteRam`, `AxiLiteMonitor` (`AxiLite.cs`), `AxiStreamSource`/`Sink`/`Monitor`/`Frame` extensions (`AxiStream.cs`), `ApbSlave`/`ApbMonitor`, and pipelined Wishbone B4 `WishboneSlave` with `STALL` (`ApbAndWishbone.cs`).
+- **`cocotbext-pcie` Parity & FPGA Hard IP Models (`STB-FLG-020`)**:
+  - `src/SharpTestBench.Protocols/Pcie/` (`PcieTypes.cs`, `PcieConfigSpace.cs`, `PcieCore.cs`, `XilinxUltraScalePcie.cs`, `IntelPcie.cs`): Gen1–5 `Tlp` framing & ECRC, `PcieConfigSpace` + PCIe/MSI/MSI-X capabilities, `PcieRootComplex`, `PcieSwitch` (routing, Type 0/1 config, BAR/bridge windows), multi-function `PcieEndpoint`/`PcieDevice` (DMA, P2P, MSI/MSI-X), `UltraScalePlusPcieDevice` (RQ/RC/CQ/CC), and `Stratix10PcieDevice`/`PTilePcieDevice` (Avalon-ST).
+- **`cocotbext-eth` Parity (`STB-FLG-021`)**:
+  - `src/SharpTestBench.Protocols/Ethernet/` (`EthFrames.cs`, `EthInterfaces.cs`, `EthMacAndPtp.cs`): `EthFrame`, `MiiSource`/`Sink`/`Phy`, `GmiiSource`/`Sink`/`Phy` (including MII mode), `RgmiiSource`/`Sink`/`Phy` (DDR & SDR), `XgmiiSource`/`Sink` (32/64-bit DIC/IFG), `EthMac`, `PtpClock` (IEEE 1588), and Clause 22/45 `MdioMaster`/`MdioSlave`/`MdioPhy`.
+- **Serial (`cocotbext-uart`/`cocotbext-i2c`) & SoC/Debug/Memory VIPs (`STB-FLG-022`)**:
+  - Extended `SerialProtocols.cs` (`UartParity`, 5–9b + break `UartTransceiver`, `I2cMaster` read/repeated-START/10-bit/clock-stretch) and added `SerialExtended.cs` (`UartSource`/`Sink`/`Config`, `I2cDevice`/`I2cMemory`, `SpiSlave`, `QspiMaster`/`QspiFlashSlave`).
+  - Added `src/SharpTestBench.Protocols/Extra/`: `TileLinkExtended.cs` (`TileLinkUH*` atomics, `TileLinkC*` A–E coherence), `Ahb.cs` (`AhbBus`/`Master`/`Slave`/`Ram`/`Monitor`), `Avalon.cs` (`AvalonMm*`, `AvalonSt*`), and `DebugAndMemory.cs` (`JtagMaster`/`TapSlave`, `CanTransceiver` 2.0/FD, `UsbUtmiHost`/`Device`, `SramModel`, `SdramModel`, `DdrMemoryModel`, `HyperBusMaster`/`Slave`).
+- **Verification & StrictDoc (`STB-FLG-019`–`STB-FLG-023`)**:
+  - Added unit suites `tests/SharpTestBench.Tests/ProtocolAxiParityTests.cs`, `ProtocolPcieTests.cs`, `ProtocolEthernetTests.cs`, `ProtocolSerialAndExtraTests.cs`, and live IEEE 1800 VPI integration tests in `tests/ProtocolRtlIntegration/` (`AxiLiteRtl_DrivesAxiMemory` on `examples/AxiMemory/axi_memory.sv` and `AxisRtl_DrivesForencichAxisRegister` on Forencich `axis_register.v`).
+  - Updated `SharpTestBench.Protocols.csproj`, `README.md`, `docs/INNOVATIONS.md`, `docs/MIGRATING_FROM_COCOTB.md`, `CHANGELOG.md`, `docs/requirements/flagship.sdoc` (`STB-FLG-019`–`STB-FLG-023`), and `docs/requirements/strictdoc_config.py`.
+
+Validation executed in this Linux VM (SDK 11.0.100 + runtime 10.0.15, Icarus Verilog 12.0, pushed to `origin/main`):
+- `dotnet build SharpTestBench.slnx -c Release -p:RestoreLockedMode=true --disable-build-servers -m:2`: PASS (**0 Warnings, 0 Errors**).
+- `dotnet run --project tests/SharpTestBench.Tests -c Release --no-build`: PASS (**710/710 passed**, 0 failed, 0 errors, 0 skipped; covers existing suites + `ProtocolAxiParityTests`, `ProtocolPcieTests`, `ProtocolEthernetTests`, `ProtocolSerialAndExtraTests`).
+- `dotnet run --project tools/SharpTestBench.Tools -c Release --no-build -- documentation --managed-only`: PASS (`C# XML valid; 0 existing undocumented public members; 0 backlog entries resolved.`).
+- Live Icarus Verilog VPI RTL integration (`native-build` + `ProtocolRtlIntegration`):
+  - `AxiLiteRtl_DrivesAxiMemory` (`examples/AxiMemory/axi_memory.sv`, `--top axi_memory`): PASS (`steps=256 seed=1`, 1 passed, 0 failed).
+  - `AxisRtl_DrivesForencichAxisRegister` (`examples/AxisRegister/axis_fixture.sv` + `tests/Fixtures/verilog-axis/axis_register.v`, `--top axis_mode2`): PASS (`steps=156 seed=2`, 1 passed, 0 failed).
+
 ## Complete Cocotb/Python Elimination, Flagship Verification Pillars, Verilator & VeloSim Direct Backends, API XMLDoc Cleanup, and StrictDoc Update (2026-11-22)
 
 Base commit on `main`: `68fecdb` (4 `.NET 11` audit follow-ups + 9 innovation features).

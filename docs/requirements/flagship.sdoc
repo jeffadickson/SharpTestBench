@@ -262,3 +262,94 @@ RELATIONS:
   VALUE: tools/SharpTestBench.Tools/VerilatorBuildCommand.cs
 - TYPE: File
   VALUE: tests/native/test_standalone_vpi.cpp
+
+[REQUIREMENT]
+UID: STB-FLG-019
+STATUS: Active
+TITLE: Full cocotbext-axi parity, pipelined AMBA/Wishbone VIPs, AddressSpace, and DirectSim/VPI auto-wiring
+STATEMENT: SharpTestBench.Protocols shall provide AddressSpace/SparseMemoryRegion/PeripheralRegion/MemoryPool, arbitrary-width Axi4/Axi3/AxiLite/AxiStream/Apb/Wishbone B4 pipelined masters/slaves/RAMs/monitors, FromPrefix port auto-wiring, and DirectSimSession pin adapters.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/PortPins.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/AddressSpace.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Axi4Full.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/AxiExtended.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/AxiLite.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/AxiStream.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/ApbAndWishbone.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/ProtocolAxiParityTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-020
+STATUS: Active
+TITLE: Full cocotbext-pcie parity with TLP engine, Root Complex, Switch, Endpoint/DMA/MSI-X, and Xilinx/Intel FPGA hard IP models
+STATEMENT: SharpTestBench.Protocols shall provide PCIe Gen1-5 TLP framing and ECRC, Config Space with PCIe and MSI/MSI-X capabilities, PcieRootComplex, PcieSwitch, PcieEndpoint/PcieDevice DMA and peer-to-peer routing, Xilinx UltraScale+ (RQ/RC/CQ/CC), and Intel Stratix 10 / P-Tile device models.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Pcie/PcieTypes.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Pcie/PcieConfigSpace.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Pcie/PcieCore.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Pcie/XilinxUltraScalePcie.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Pcie/IntelPcie.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/ProtocolPcieTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-021
+STATUS: Active
+TITLE: Full cocotbext-eth parity with MII/GMII/RGMII/XGMII PHYs, MAC, IEEE 1588 PTP, and Clause 22/45 MDIO
+STATEMENT: SharpTestBench.Protocols shall provide Ethernet MII, GMII (including MII mode), RGMII (DDR and SDR), XGMII (32/64-bit with DIC/IFG), EthMac, PtpClock, and Clause 22/45 MdioMaster/MdioSlave/MdioPhy verification components.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Ethernet/EthFrames.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Ethernet/EthInterfaces.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Ethernet/EthMacAndPtp.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/TileLinkAndEthernet.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/ProtocolEthernetTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-022
+STATUS: Active
+TITLE: Serial (UART, I2C, SPI, QSPI), SoC bus (TileLink-UH/C, AHB, Avalon-MM/ST), and Debug/Field/Memory VIPs
+STATEMENT: SharpTestBench.Protocols shall provide configurable UART source/sink/transceiver, I2C master/device/memory with 7/10-bit addressing and clock stretching, SPI master/slave, QSPI master/flash, TileLink-UH/C, AHB/AHB-Lite, Avalon-MM/ST, JTAG TAP, CAN 2.0/FD, USB 2.0 UTMI, SRAM/SDRAM/DDR3-4, and HyperBus models.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/SerialProtocols.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/SerialExtended.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Extra/TileLinkExtended.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Extra/Ahb.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Extra/Avalon.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Extra/DebugAndMemory.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/ProtocolSerialAndExtraTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-023
+STATUS: Active
+TITLE: Live IEEE 1800 VPI RTL integration tests for SharpTestBench.Protocols
+STATEMENT: SharpTestBench shall verify SharpTestBench.Protocols components end-to-end against live Verilog/SystemVerilog RTL over IEEE 1800 VPI (Icarus Verilog), including AxiLitePipelinedMaster/AxiLiteMonitor on axi_memory.sv and AxiStreamSource/Sink/Monitor on Forencich verilog-axis axis_register.v.
+RELATIONS:
+- TYPE: File
+  VALUE: tests/ProtocolRtlIntegration/ProtocolRtlIntegration.csproj
+- TYPE: File
+  VALUE: tests/ProtocolRtlIntegration/Entry.cs

@@ -45,5 +45,6 @@
     <Project Path="tests/SharpTestBench.Tests/SharpTestBench.Tests.csproj" />
     <Project Path="tests/StageIntegration/StageIntegration.csproj" />
     <Project Path="tests/VhdlIntegration/VhdlIntegration.csproj" />
+    <Project Path="tests/ProtocolRtlIntegration/ProtocolRtlIntegration.csproj" />
   </Folder>
 </Solution>

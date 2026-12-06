@@ -46,13 +46,12 @@ Generated code emits strongly typed `readonly record struct` register values wit
 
 ## 9. Typed Generic-Math Protocol VIP Package (`SharpTestBench.Protocols`)
 
-[`src/SharpTestBench.Protocols`](../src/SharpTestBench.Protocols/SharpTestBench.Protocols.csproj) provides `IWidth`-generic bus functional models and scoreboards decoupled from the core runtime:
+[`src/SharpTestBench.Protocols`](../src/SharpTestBench.Protocols/SharpTestBench.Protocols.csproj) provides `IWidth`-generic and arbitrary-width bus functional models, DMA address spaces, auto-wiring `FromPrefix` binders, `DirectSimSession` pin adapters (`DirectProtocolClock`, `DirectBitPin`, `DirectVectorPin<W>`, `DirectWidePin`, `DirectPinResolver`), and scoreboards:
 
-- `AxiStreamMaster<WData>` / `AxiStreamSlave<WData>` with `BackpressurePolicy` (`AlwaysReady`, `Periodic`, `Random`)
-- `AxiLiteMaster<WAddr, WData, WStrb>` with concurrent AW/W handshaking and `AxiResponse` decoding
-- `ApbMaster<WAddr, WData>` with SETUP/ACCESS phases, `PReady` wait states, and `PSlvErr`
-- `WishboneMaster<WAddr, WData>` with `Ack`/`Err` handling
-- `ProtocolScoreboard<T>` with ordered matching and drain checks
+- **AMBA / AXI & `cocotbext-axi` parity**: `AddressSpace` (`MemoryRegion`, `SparseMemoryRegion`, `PeripheralRegion`, `MemoryWindow`, `MemoryPool`), `Axi4Master`/`Axi4SlaveMemory`/`Axi4Bus` (`FIXED`/`INCR`/`WRAP`, 256-beat, narrow/unaligned strobes, 4KB/wrap checker), `Axi4PipelinedMaster`/`Axi4Ram`, `Axi3Master`/`Axi3Ram`, `AxiLiteMaster`/`AxiLitePipelinedMaster`/`AxiLiteRam`/`AxiLiteMonitor`, `AxiStreamSource`/`AxiStreamSink`/`AxiStreamMonitor`/`AxiStreamFrame`, `ApbMaster`/`ApbSlave`/`ApbMonitor`, and `WishboneMaster`/`WishboneSlave` (including pipelined B4 `STALL`).
+- **PCIe (`cocotbext-pcie` parity)**: `Tlp`/ECRC, full Config Space & Capabilities, `PcieRootComplex`, `PcieSwitch` (routing, BAR/bridge windows), multi-function `PcieEndpoint`/`PcieDevice` with DMA/P2P/MSI/MSI-X, Xilinx UltraScale+ (`UltraScalePlusPcieDevice` RQ/RC/CQ/CC), and Intel Stratix 10 / P-Tile (`Stratix10PcieDevice`, `PTilePcieDevice`).
+- **Ethernet (`cocotbext-eth` parity)**: `MiiSource`/`MiiSink`/`MiiPhy`, `GmiiSource`/`GmiiSink`/`GmiiPhy` (with MII mode), `RgmiiSource`/`RgmiiSink`/`RgmiiPhy` (DDR & SDR), `XgmiiSource`/`XgmiiSink` (32/64-bit with DIC/IFG), `EthMac`, `PtpClock`, and `MdioMaster`/`MdioSlave`/`MdioPhy` (Clause 22 & 45).
+- **Serial, SoC, Debug & Memory VIPs**: `UartSource`/`UartSink`/`UartTransceiver` (5–9b, parity, break), `I2cMaster`/`I2cDevice`/`I2cMemory` (7/10-bit, repeated START, clock stretching), `SpiMaster`/`SpiSlave`, `QspiMaster`/`QspiFlashSlave`, `TileLinkUH*`/`TileLinkC*` (atomics & A–E coherence), `AhbMaster`/`AhbSlave`/`AhbRam`/`AhbMonitor`, `AvalonMm*`/`AvalonSt*`, `JtagMaster`/`JtagTapSlave`, `CanTransceiver` (2.0A/B & FD), `UsbUtmiHost`/`UsbUtmiDevice`, `SramModel`, `SdramModel`, `DdrMemoryModel`, `HyperBusMaster`/`HyperBusSlave`, and `ProtocolScoreboard<T>`.
 
 ## 10. Direct Verilator & VeloSim Backends (Zero-GPI / Zero-Python)
 
@@ -75,4 +74,4 @@ Generated code emits strongly typed `readonly record struct` register values wit
 
 ## 13. StrictDoc Requirements Traceability
 
-Stable requirements `STB-FLG-001` through `STB-FLG-012` linking all flagship and innovation implementations to their test suites live in [`docs/requirements/flagship.sdoc`](../docs/requirements/flagship.sdoc) and are registered in [`docs/requirements/strictdoc_config.py`](../docs/requirements/strictdoc_config.py).
+Stable requirements `STB-FLG-001` through `STB-FLG-023` linking all flagship, innovation, and protocol VIP implementations to their unit and live VPI integration suites live in [`docs/requirements/flagship.sdoc`](../docs/requirements/flagship.sdoc) and are registered in [`docs/requirements/strictdoc_config.py`](../docs/requirements/strictdoc_config.py).
