@@ -347,7 +347,7 @@ public static class Tests
         job.Cancel();
     }
 
-    [DllImport("libsharptestbench_host.so", CallingConvention = CallingConvention.Cdecl)]
+    [DllImport("sharptestbench_host", CallingConvention = CallingConvention.Cdecl)]
     static extern int cs_v1_vpi_packed_ranges(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string name, uint bits, [Out] int[] pairs, uint capacity, out uint count);
 

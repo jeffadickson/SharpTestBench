@@ -66,8 +66,67 @@ internal static class VeloSimBuildCommand
         Directory.CreateDirectory(dir);
     }
 
+    public static string? FindVeloSimCc(ToolContext context)
+    {
+        string? env = Environment.GetEnvironmentVariable("VELOSIM_CC");
+        if (!string.IsNullOrWhiteSpace(env) && File.Exists(env))
+            return Path.GetFullPath(env);
+
+        string exe = OperatingSystem.IsWindows() ? "velosim_cc.exe" : "velosim_cc";
+        try
+        {
+            string root = FindVeloSimRoot(context);
+            foreach (string rel in new[]
+            {
+                Path.Combine("artifacts", "win-x64", "bin", exe),
+                Path.Combine("artifacts", "native-win", "bin", exe),
+                Path.Combine("build", "bin", exe),
+                Path.Combine("build", exe),
+            })
+            {
+                string p = Path.Combine(root, rel);
+                if (File.Exists(p)) return p;
+            }
+        }
+        catch (DirectoryNotFoundException) { }
+
+        string? pathVar = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrWhiteSpace(pathVar))
+        {
+            foreach (string dir in pathVar.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string p = Path.Combine(dir.Trim(), exe);
+                if (File.Exists(p)) return p;
+            }
+        }
+        return null;
+    }
+
     public static string Build(ToolContext context, string[] sources, string top, string directory)
     {
+        bool explicitIr = sources.Any(s => s.EndsWith(".rtl.json", StringComparison.OrdinalIgnoreCase));
+        if (!explicitIr && FindVeloSimCc(context) is string velosimCc)
+        {
+            Directory.CreateDirectory(directory);
+            string exeNameCc = OperatingSystem.IsWindows() ? top + ".exe" : top;
+            string executableCc = Path.Combine(directory, exeNameCc);
+            List<string> args = [velosimCc, "--sharptestbench", "--top", top, "-Mdir", Path.GetFullPath(directory), "-o", Path.GetFullPath(executableCc)];
+            foreach (string s in sources) args.Add(Path.GetFullPath(s));
+            context.Run(args.ToArray());
+
+            StrictJson.Write(Path.Combine(directory, "model-build.json"), new
+            {
+                architecture = RuntimeInformation.ProcessArchitecture.ToString(),
+                platform = OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "Darwin" : "Linux",
+                simulator = "velosim-cc",
+                top,
+                sources = sources.Select(Path.GetFullPath).ToArray(),
+                executable_sha256 = CiCommands.Hash(executableCc),
+                cocotb_python = false
+            });
+            return executableCc;
+        }
+
         string veloSimRoot = FindVeloSimRoot(context);
         string irPath = ResolveRtlIrPath(context, sources);
         string veloToolsDll = EnsureVeloSimToolsDll(context, veloSimRoot);
