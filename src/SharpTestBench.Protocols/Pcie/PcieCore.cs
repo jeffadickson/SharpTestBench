@@ -59,6 +59,15 @@ public sealed class PciePort
     /// <summary>Callback invoked when a TLP arrives from <see cref="Peer"/>.</summary>
     public Func<Tlp, Task>? ReceiveHandler { get; set; }
 
+    /// <summary>Optional wait for local non-posted request readiness before reserving a tag.</summary>
+    /// <remarks>
+    /// Applies to root and function request APIs. Return a task that completes when dispatch
+    /// may proceed. The callback must not transmit the packet or reserve resources. Cancellation
+    /// abandons the wait even if the returned task is shared. Forwarding, raw sends, posted
+    /// writes and completions bypass this wait so a blocked requester can still make progress.
+    /// </remarks>
+    public Func<CancellationToken, Task>? WaitForRequestReadyAsync { get; set; }
+
     /// <summary>Creates a named <see cref="PciePort"/>.</summary>
     public PciePort(string name = "port") => Name = name;
 
@@ -142,6 +151,7 @@ public class PcieFunction
             byte fbe = ComputeFirstBe(alignOffset, chunk);
             byte lbe = ComputeLastBe(alignOffset, chunk, dwords);
 
+            await PcieTransactions.WaitForReadyAsync(UpstreamPort, ct);
             byte tag = PcieTransactions.AvailableTag(pendingTags, ref nextTag, ct);
             var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.None);
 
@@ -223,6 +233,7 @@ public class PcieFunction
             await IoWriteAsync(next, data[first..], ct);
             return;
         }
+        await PcieTransactions.WaitForReadyAsync(UpstreamPort, ct);
         byte tag = PcieTransactions.AvailableTag(pendingTags, ref nextTag, ct);
         var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.None);
         var req = new Tlp { FmtType = TlpType.IoWr, Address = address, RequesterId = Id, Tag = tag };
@@ -244,6 +255,7 @@ public class PcieFunction
             byte[] high = await IoReadAsync(next, length - first, ct);
             return [.. low, .. high];
         }
+        await PcieTransactions.WaitForReadyAsync(UpstreamPort, ct);
         byte tag = PcieTransactions.AvailableTag(pendingTags, ref nextTag, ct);
         var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.None);
         int align = (int)(address & 3UL);
@@ -1115,6 +1127,7 @@ public sealed class PcieRootComplex
     {
         var route = FindBusRoute(target.Bus);
         if (route is null) return null;
+        await PcieTransactions.WaitForReadyAsync(route, ct);
         byte tag = PcieTransactions.AvailableTag(pendingOps, ref nextTag, ct);
         var tcs = new TaskCompletionSource<Tlp[]>(TaskCreationOptions.None);
         var req = new Tlp
@@ -1143,6 +1156,7 @@ public sealed class PcieRootComplex
     public async Task ConfigWrite32Async(PcieId target, int regIndex, uint value, CancellationToken ct = default)
     {
         var route = FindBusRoute(target.Bus) ?? throw new KeyNotFoundException($"No PCIe route to bus {target.Bus}.");
+        await PcieTransactions.WaitForReadyAsync(route, ct);
         byte tag = PcieTransactions.AvailableTag(pendingOps, ref nextTag, ct);
         var tcs = new TaskCompletionSource<Tlp[]>(TaskCreationOptions.None);
         var req = new Tlp
@@ -1173,6 +1187,7 @@ public sealed class PcieRootComplex
         byte fbe = ComputeFirstBe(align, length);
         byte lbe = ComputeLastBe(align, length, dwords);
 
+        await PcieTransactions.WaitForReadyAsync(port, ct);
         byte tag = PcieTransactions.AvailableTag(pendingOps, ref nextTag, ct);
         var tcs = new TaskCompletionSource<Tlp[]>(TaskCreationOptions.None);
         var cpls = await PcieTransactions.RequestAsync(tcs.Task, ct, pendingOps, new PendingHostOp(length, tcs),
@@ -1237,6 +1252,7 @@ public sealed class PcieRootComplex
             await IoWriteAsync(next, data[first..], ct);
             return;
         }
+        await PcieTransactions.WaitForReadyAsync(port, ct);
         byte tag = PcieTransactions.AvailableTag(pendingOps, ref nextTag, ct);
         var tcs = new TaskCompletionSource<Tlp[]>(TaskCreationOptions.None);
         var req = new Tlp { FmtType = TlpType.IoWr, Address = address, RequesterId = Id, Tag = tag };
@@ -1262,6 +1278,7 @@ public sealed class PcieRootComplex
             byte[] high = await IoReadAsync(next, length - first, ct);
             return [.. low, .. high];
         }
+        await PcieTransactions.WaitForReadyAsync(port, ct);
         byte tag = PcieTransactions.AvailableTag(pendingOps, ref nextTag, ct);
         var tcs = new TaskCompletionSource<Tlp[]>(TaskCreationOptions.None);
         var cpls = await PcieTransactions.RequestAsync(tcs.Task, ct, pendingOps, new PendingHostOp(length, tcs),
@@ -1411,6 +1428,16 @@ internal static class PcieTransactions
     {
         if (reply.Status != TlpCompletionStatus.SuccessfulCompletion)
             throw new InvalidOperationException($"PCIe I/O completion failed with status {reply.Status}.");
+    }
+
+    // Do not hold a tag while waiting for readiness. Once handed off, only the
+    // response or a failed send can safely release the reservation.
+    internal static Task WaitForReadyAsync(PciePort? port, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return port?.WaitForRequestReadyAsync is { } wait
+            ? wait(ct).WaitAsync(ct)
+            : Task.CompletedTask;
     }
 
     internal static byte AvailableTag<T>(Dictionary<byte, T> pending, ref byte next, CancellationToken ct)

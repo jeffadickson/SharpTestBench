@@ -2,6 +2,18 @@
 
 Read this file at the start of every new chat, Codex session, or VS Code agent session. Before EVERY commit, update this file with the actual current work, validation, remaining tasks and delivery state. Commit the updated prompt with the work. Do not merely change a timestamp or copy old results as fresh validation.
 
+## PCIe readiness and tag recovery (STB-FLG-030, 2026-12-12)
+
+Local check-in on add98b1. PciePort.WaitForRequestReadyAsync optionally stalls
+locally initiated non-posted operations before tag allocation. The existing
+send exception cleanup passed baseline stress. A peer that has already accepted
+a request must still complete it. See [usage and evidence](docs/protocol-isolation.md).
+Release builds net10/net11 clean, 738 Windows tests passed, two manual
+mutations detected, managed Protocols coverage 79.99% lines and 67.14%
+branches. Native WSL StrictDoc export passed. No push or hosted CI.
+The separate upstream Icarus reproducer exercised actual task cancellation.
+Keep PR #62 untouched.
+
 ## PCIe completions (STB-FLG-029, 2026-12-12)
 
 Local check-in based on e187ee2. Split I/O at DWORD boundaries, complete

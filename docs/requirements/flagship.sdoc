@@ -527,3 +527,14 @@ RELATIONS:
   VALUE: src/SharpTestBench.Protocols/Pcie/PcieCore.cs
 - TYPE: File
   VALUE: tests/SharpTestBench.Tests/ProtocolCompletionTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-030
+STATUS: Draft
+TITLE: PCIe requester readiness and tag recovery
+STATEMENT: Root and function non-posted request APIs shall await optional local readiness before reserving a tag or consuming link credits. A canceled readiness wait shall never dispatch later. A failed send shall release its reservation. Once accepted, a canceled request shall retain its tag until a terminal response. Posted traffic and completions shall not wait for requester readiness. See docs/protocol-isolation.md for verification.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Pcie/PcieCore.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/ProtocolTagRecoveryTests.cs

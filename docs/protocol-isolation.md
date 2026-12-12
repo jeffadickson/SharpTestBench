@@ -178,3 +178,70 @@ A late reply did not change the canceled result. No native instruction
 coverage, code mutation score or open-ended fuzz campaign for this batch.
 StrictDoc 0.30.4 generated 193 HTML pages on a native WSL checkout and
 the flagship page contained STB-FLG-029.
+
+## Request readiness and tag recovery (STB-FLG-030)
+
+The upstream exceptional-send finding prompted a check of both C# requesters.
+On add98b1 each already recovered from 257 thrown sends and 257 canceled
+send tasks. The missing distinction was a transport waiting for readiness
+before it accepts a packet. A blocked ReceiveHandler may already own the
+packet, so canceling the caller alone cannot safely release its tag.
+
+A model that needs to stall before accepting requests can now supply an
+asynchronous readiness callback on the **sending** port. The default is
+immediate dispatch. For example, after enumeration, with an existing root
+port, root complex, mapped memory address and cancellation token:
+
+~~~csharp
+var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+port.WaitForRequestReadyAsync = _ => ready.Task;
+var read = root.MemReadAsync(address, 4, ct);
+ready.TrySetResult();
+byte[] data = await read;
+~~~
+
+Use the callback for readiness only. Do not enqueue packets or acquire
+exclusive resources in it. A shared task can wake several waiting callers.
+Canceling one wait cannot cancel that shared task. A canceled waiter never
+sends later. A new request checks the token again before allocating a tag.
+
+Root configuration accesses, host and device memory reads, and non-posted
+I/O operations all wait before each packet. Posted writes, raw sends,
+forwarding and replies bypass readiness. Keep link configuration stable
+while waiting. This is not flow-control credit enforcement. After dispatch,
+an exception from the sender indicates failed delivery. A receiver that has
+accepted a packet must not report a failed send if it can still reply.
+
+The separate upstream Icarus test used cocotb task cancellation before
+acceptance. The C# tests use managed peers and cancellation tokens. The
+tests compare ownership behavior, not scheduler or HDL timing equivalence.
+
+### Local verification, 2026-12-12
+
+Base add98b1, PcieCore.cs blob 9b20c95c21ed5d0426bc7f5f1b1025a2ffc84ddf,
+ProtocolTagRecoveryTests.cs blob 9158cc2f250198f0dd85d529ee5c48232d27e3b6.
+The Windows commands above apply with ProtocolTagRecoveryTests as the class
+and -longRunning 60 added to the xUnit arguments for coverage.
+SDK 11.0.100 locked restore and Release builds for net10.0 and net11.0
+succeeded. Windows xUnit 3.2.2 on .NET 10.0.15 passed 738/738 with zero skips
+in 156.154 seconds under Coverlet 10.1.0, runner seed 641417190.
+StrictDoc 0.30.4 exported 194 HTML pages on native WSL including STB-FLG-030.
+
+| Managed scope | Lines | Branches |
+| --- | ---: | ---: |
+| SharpTestBench.Protocols | 9462/11828 | 4375/6516 |
+| Pcie/PcieCore.cs | 869/945 | 399/506 |
+
+Both sides survived 257 cancellations of a shared closed readiness gate
+without dispatch or credit use. After opening a fresh gate, both sides
+completed a read. With one canceled accepted read and 255 other live reads,
+the next request failed until the abandoned reply arrived. Its tag was
+then reused without misdelivering the reply. I/O, configuration and posted
+bypass checks ran separately.
+
+Isolated manual mutations replaced wait(ct).WaitAsync(ct) with wait(ct)
+and separately suppressed pending.Remove(tag) on send failure. Both host
+and function regressions detected each change, by timeout and tag exhaustion
+respectively. Baseline and restored snapshots passed all three tests.
+These deterministic cases are not a general mutation score, a randomized
+fuzz campaign or native instruction coverage.
