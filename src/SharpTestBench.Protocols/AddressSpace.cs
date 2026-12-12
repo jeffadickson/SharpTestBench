@@ -719,6 +719,8 @@ public sealed class MemoryWindow : Region
 public sealed class MemoryPool : AddressSpace
 {
     readonly Region backing;
+    // A reused address identifies a block, not the lease that owns it.
+    readonly HashSet<MemoryWindow> liveWindows = new(ReferenceEqualityComparer.Instance);
     Dafny.ISequence<AddressSpaceCore._IBlock> verifiedFree;
     Dafny.ISequence<AddressSpaceCore._IBlock> verifiedAlloc;
 
@@ -747,7 +749,9 @@ public sealed class MemoryPool : AddressSpace
             throw new OutOfMemoryException($"Insufficient aligned pool space for 0x{size:X} bytes.");
         verifiedFree = nextFree;
         verifiedAlloc = nextAlloc;
-        return new MemoryWindow(backing, BaseAddress + relStart, allocSize);
+        var window = new MemoryWindow(backing, BaseAddress + relStart, allocSize);
+        liveWindows.Add(window);
+        return window;
     }
 
     /// <summary>Allocates a naturally-aligned <see cref="Region"/> of at least <paramref name="size"/> bytes.</summary>
@@ -757,7 +761,7 @@ public sealed class MemoryPool : AddressSpace
     public void Free(MemoryWindow window)
     {
         ArgumentNullException.ThrowIfNull(window);
-        if (window.BaseAddress < BaseAddress)
+        if (!liveWindows.Contains(window))
             throw new ArgumentException($"Window at 0x{window.BaseAddress:X} was not allocated from this pool.");
         ulong relStart = window.BaseAddress - BaseAddress;
         AddressSpaceCore.__default.PoolFree(
@@ -765,6 +769,7 @@ public sealed class MemoryPool : AddressSpace
             out bool ok, out var nextFree, out var nextAlloc);
         if (!ok)
             throw new ArgumentException($"Window at 0x{window.BaseAddress:X} was not allocated from this pool.");
+        liveWindows.Remove(window);
         verifiedFree = nextFree;
         verifiedAlloc = nextAlloc;
     }

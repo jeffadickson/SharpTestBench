@@ -142,9 +142,8 @@ public class PcieFunction
             byte fbe = ComputeFirstBe(alignOffset, chunk);
             byte lbe = ComputeLastBe(alignOffset, chunk, dwords);
 
-            byte tag = AllocTag();
+            byte tag = PcieTransactions.AvailableTag(pendingTags, ref nextTag, ct);
             var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.None);
-            pendingTags[tag] = new PendingCompletion(chunk, tcs);
 
             ulong reqAddr = address + (ulong)pos;
             var req = new Tlp
@@ -157,7 +156,8 @@ public class PcieFunction
                 RequesterId = Id,
                 Tag = tag
             };
-            await SendUpstreamAsync(req);
+            await PcieTransactions.SendAsync(pendingTags, new PendingCompletion(chunk, tcs),
+                SendUpstreamAsync, req);
             using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
             byte[] part = await tcs.Task;
             part.CopyTo(result, pos);
@@ -186,7 +186,7 @@ public class PcieFunction
                     FmtType = c.dtor_addr > uint.MaxValue ? TlpType.MWr64 : TlpType.MWr32,
                     Address = c.dtor_addr,
                     RequesterId = Id,
-                    Tag = AllocTag()
+                    Tag = unchecked(nextTag++)
                 };
                 req.SetPayloadBytes(data.Span.Slice(c.dtor_offset, c.dtor_length), c.dtor_addr);
                 await SendUpstreamAsync(req);
@@ -204,7 +204,7 @@ public class PcieFunction
                 FmtType = reqAddr > uint.MaxValue ? TlpType.MWr64 : TlpType.MWr32,
                 Address = reqAddr,
                 RequesterId = Id,
-                Tag = AllocTag()
+                Tag = unchecked(nextTag++)
             };
             req.SetPayloadBytes(data.Span.Slice(pos, chunk), reqAddr);
             await SendUpstreamAsync(req);
@@ -217,12 +217,12 @@ public class PcieFunction
     {
         if (data.Length < 1 || data.Length > 4) throw new ArgumentOutOfRangeException(nameof(data), "PCIe IO writes must be 1..4 bytes.");
         ct.ThrowIfCancellationRequested();
-        byte tag = AllocTag();
+        byte tag = PcieTransactions.AvailableTag(pendingTags, ref nextTag, ct);
         var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.None);
-        pendingTags[tag] = new PendingCompletion(0, tcs);
         var req = new Tlp { FmtType = TlpType.IoWr, Address = address, RequesterId = Id, Tag = tag };
         req.SetPayloadBytes(data.Span, address);
-        await SendUpstreamAsync(req);
+        await PcieTransactions.SendAsync(pendingTags, new PendingCompletion(0, tcs),
+            SendUpstreamAsync, req);
         using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
         await tcs.Task;
     }
@@ -232,9 +232,8 @@ public class PcieFunction
     {
         if (length < 1 || length > 4) throw new ArgumentOutOfRangeException(nameof(length), "PCIe IO reads must be 1..4 bytes.");
         ct.ThrowIfCancellationRequested();
-        byte tag = AllocTag();
+        byte tag = PcieTransactions.AvailableTag(pendingTags, ref nextTag, ct);
         var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.None);
-        pendingTags[tag] = new PendingCompletion(length, tcs);
         int align = (int)(address & 3UL);
         var req = new Tlp
         {
@@ -245,7 +244,8 @@ public class PcieFunction
             RequesterId = Id,
             Tag = tag
         };
-        await SendUpstreamAsync(req);
+        await PcieTransactions.SendAsync(pendingTags, new PendingCompletion(length, tcs),
+            SendUpstreamAsync, req);
         using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
         return await tcs.Task;
     }
@@ -271,7 +271,7 @@ public class PcieFunction
             FmtType = msi.MessageAddress > uint.MaxValue ? TlpType.MWr64 : TlpType.MWr32,
             Address = msi.MessageAddress,
             RequesterId = Id,
-            Tag = AllocTag()
+            Tag = unchecked(nextTag++)
         };
         tlp.SetPayloadBytes(payload, msi.MessageAddress);
         await SendUpstreamAsync(tlp);
@@ -299,7 +299,7 @@ public class PcieFunction
             FmtType = addr > uint.MaxValue ? TlpType.MWr64 : TlpType.MWr32,
             Address = addr,
             RequesterId = Id,
-            Tag = AllocTag()
+            Tag = unchecked(nextTag++)
         };
         tlp.SetPayloadBytes(payload, addr);
         await SendUpstreamAsync(tlp);
@@ -396,9 +396,7 @@ public class PcieFunction
             ulong localOffset = tlp.Address - bar.BaseAddress;
             if (tlp.HasData)
             {
-                byte[] payload = tlp.GetPayloadBytes();
-                ulong writeAddr = (localOffset & ~3UL) + (ulong)tlp.FirstByteOffset();
-                await bar.Backing.WriteAsync(writeAddr, payload);
+                await PcieTransactions.WriteAsync(bar.Backing, localOffset & ~3UL, tlp);
                 if (tlp.IsIo)
                 {
                     await SendUpstreamAsync(new Tlp
@@ -480,7 +478,6 @@ public class PcieFunction
         return UpstreamPort.SendTlpAsync(tlp);
     }
 
-    byte AllocTag() => unchecked(nextTag++);
 
     static byte ComputeFirstBe(int alignOffset, int len)
     {
@@ -1102,9 +1099,8 @@ public sealed class PcieRootComplex
     {
         var route = FindBusRoute(target.Bus);
         if (route is null) return null;
-        byte tag = AllocTag();
+        byte tag = PcieTransactions.AvailableTag(pendingOps, ref nextTag, ct);
         var tcs = new TaskCompletionSource<Tlp[]>(TaskCreationOptions.None);
-        pendingOps[tag] = new PendingHostOp(4, tcs);
         var req = new Tlp
         {
             FmtType = target.Bus == route.BridgeConfig!.SecondaryBus ? TlpType.CfgRd0 : TlpType.CfgRd1,
@@ -1115,7 +1111,8 @@ public sealed class PcieRootComplex
             Tag = tag,
             LengthDwords = 1
         };
-        await route.SendTlpAsync(req);
+        await PcieTransactions.SendAsync(pendingOps, new PendingHostOp(4, tcs),
+            route.SendTlpAsync, req);
         using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
         var cpls = await tcs.Task;
         if (cpls.Length == 0 || cpls[0].Status != TlpCompletionStatus.SuccessfulCompletion || cpls[0].Data.Length == 0)
@@ -1132,9 +1129,8 @@ public sealed class PcieRootComplex
     public async Task ConfigWrite32Async(PcieId target, int regIndex, uint value, CancellationToken ct = default)
     {
         var route = FindBusRoute(target.Bus) ?? throw new KeyNotFoundException($"No PCIe route to bus {target.Bus}.");
-        byte tag = AllocTag();
+        byte tag = PcieTransactions.AvailableTag(pendingOps, ref nextTag, ct);
         var tcs = new TaskCompletionSource<Tlp[]>(TaskCreationOptions.None);
-        pendingOps[tag] = new PendingHostOp(0, tcs);
         var req = new Tlp
         {
             FmtType = target.Bus == route.BridgeConfig!.SecondaryBus ? TlpType.CfgWr0 : TlpType.CfgWr1,
@@ -1146,7 +1142,8 @@ public sealed class PcieRootComplex
             LengthDwords = 1,
             Data = [value]
         };
-        await route.SendTlpAsync(req);
+        await PcieTransactions.SendAsync(pendingOps, new PendingHostOp(0, tcs),
+            route.SendTlpAsync, req);
         using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
         var cpls = await tcs.Task;
         if (cpls.Length == 0 || cpls[0].Status != TlpCompletionStatus.SuccessfulCompletion)
@@ -1164,10 +1161,10 @@ public sealed class PcieRootComplex
         byte fbe = ComputeFirstBe(align, length);
         byte lbe = ComputeLastBe(align, length, dwords);
 
-        byte tag = AllocTag();
+        byte tag = PcieTransactions.AvailableTag(pendingOps, ref nextTag, ct);
         var tcs = new TaskCompletionSource<Tlp[]>(TaskCreationOptions.None);
-        pendingOps[tag] = new PendingHostOp(length, tcs);
-        await port.SendTlpAsync(new Tlp
+        await PcieTransactions.SendAsync(pendingOps, new PendingHostOp(length, tcs),
+            port.SendTlpAsync, new Tlp
         {
             FmtType = address > uint.MaxValue ? TlpType.MRd64 : TlpType.MRd32,
             Address = address,
@@ -1208,7 +1205,7 @@ public sealed class PcieRootComplex
             FmtType = address > uint.MaxValue ? TlpType.MWr64 : TlpType.MWr32,
             Address = address,
             RequesterId = Id,
-            Tag = AllocTag()
+            Tag = unchecked(nextTag++)
         };
         req.SetPayloadBytes(data.Span, address);
         await port.SendTlpAsync(req);
@@ -1219,12 +1216,12 @@ public sealed class PcieRootComplex
     {
         if (data.Length < 1 || data.Length > 4) throw new ArgumentOutOfRangeException(nameof(data));
         var port = FindBarPort(address, true) ?? throw new KeyNotFoundException($"No PCIe I/O BAR mapped at 0x{address:X}.");
-        byte tag = AllocTag();
+        byte tag = PcieTransactions.AvailableTag(pendingOps, ref nextTag, ct);
         var tcs = new TaskCompletionSource<Tlp[]>(TaskCreationOptions.None);
-        pendingOps[tag] = new PendingHostOp(0, tcs);
         var req = new Tlp { FmtType = TlpType.IoWr, Address = address, RequesterId = Id, Tag = tag };
         req.SetPayloadBytes(data.Span, address);
-        await port.SendTlpAsync(req);
+        await PcieTransactions.SendAsync(pendingOps, new PendingHostOp(0, tcs),
+            port.SendTlpAsync, req);
         using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
         await tcs.Task;
     }
@@ -1234,10 +1231,10 @@ public sealed class PcieRootComplex
     {
         if (length < 1 || length > 4) throw new ArgumentOutOfRangeException(nameof(length));
         var port = FindBarPort(address, true) ?? throw new KeyNotFoundException($"No PCIe I/O BAR mapped at 0x{address:X}.");
-        byte tag = AllocTag();
+        byte tag = PcieTransactions.AvailableTag(pendingOps, ref nextTag, ct);
         var tcs = new TaskCompletionSource<Tlp[]>(TaskCreationOptions.None);
-        pendingOps[tag] = new PendingHostOp(length, tcs);
-        await port.SendTlpAsync(new Tlp
+        await PcieTransactions.SendAsync(pendingOps, new PendingHostOp(length, tcs),
+            port.SendTlpAsync, new Tlp
         {
             FmtType = TlpType.IoRd,
             Address = address,
@@ -1295,9 +1292,7 @@ public sealed class PcieRootComplex
             // Otherwise target HostAddressSpace.
             if (tlp.HasData)
             {
-                byte[] bytes = tlp.GetPayloadBytes();
-                ulong addr = (tlp.Address & ~3UL) + (ulong)tlp.FirstByteOffset();
-                await HostAddressSpace.WriteAsync(addr, bytes);
+                await PcieTransactions.WriteAsync(HostAddressSpace, tlp.Address & ~3UL, tlp);
             }
             else
             {
@@ -1326,7 +1321,6 @@ public sealed class PcieRootComplex
         return null;
     }
 
-    byte AllocTag() => unchecked(nextTag++);
 
     static byte ComputeFirstBe(int alignOffset, int len)
     {
@@ -1342,5 +1336,57 @@ public sealed class PcieRootComplex
         byte mask = 0;
         for (int b = 0; b < Math.Min(4, rem); b++) mask |= (byte)(1 << b);
         return mask;
+    }
+}
+
+// Requests run on the simulator thread. Keep canceled wire transactions
+// registered until their completion arrives, even after the waiter exits.
+internal static class PcieTransactions
+{
+    internal static byte AvailableTag<T>(Dictionary<byte, T> pending, ref byte next, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        for (int i = 0; i < 256; i++)
+        {
+            byte candidate = unchecked(next++);
+            if (!pending.ContainsKey(candidate)) return candidate;
+        }
+        throw new InvalidOperationException("All 256 PCIe request tags are outstanding.");
+    }
+
+    internal static async Task SendAsync<T>(Dictionary<byte, T> pending, T operation,
+        Func<Tlp, Task> send, Tlp request) where T : class
+    {
+        byte tag = request.Tag;
+        pending.Add(tag, operation);
+        try { await send(request); }
+        catch
+        {
+            // An inline completion may already have released and reused this tag.
+            if (pending.TryGetValue(tag, out var current) && ReferenceEquals(current, operation))
+                pending.Remove(tag);
+            throw;
+        }
+    }
+
+    // Split at disabled lanes. Reading and rewriting a whole word would also
+    // touch disabled peripheral registers, which can have side effects.
+    internal static async Task WriteAsync(Region target, ulong address, Tlp request)
+    {
+        byte[] bytes = new byte[checked(request.Data.Length * 4)];
+        for (int i = 0; i < request.Data.Length; i++)
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(i * 4), request.Data[i]);
+
+        int start = 0;
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            int mask = i < 4 ? request.FirstBe : i >= bytes.Length - 4 ? request.LastBe : 15;
+            if ((mask & (1 << (i & 3))) != 0) continue;
+            if (start < i)
+                await target.WriteAsync(checked(address + (ulong)start), bytes.AsMemory(start, i - start));
+            start = i + 1;
+        }
+        if (start < bytes.Length)
+            await target.WriteAsync(checked(address + (ulong)start), bytes.AsMemory(start));
     }
 }

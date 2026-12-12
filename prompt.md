@@ -2,6 +2,18 @@
 
 Read this file at the start of every new chat, Codex session, or VS Code agent session. Before EVERY commit, update this file with the actual current work, validation, remaining tasks and delivery state. Commit the updated prompt with the work. Do not merely change a timestamp or copy old results as fresh validation.
 
+## Protocol isolation (STB-FLG-028, 2026-12-12)
+
+Issue #68, based on main 3f4e4ad, prepared for normal main push. Pool releases
+now verify ownership, PCIe writes honor sparse masks and outstanding tags
+cannot be reused. See [verification and limits](docs/protocol-isolation.md).
+Protocols Release net10/net11 built cleanly. Windows SharpTestBench.Tests
+passed 731/731 with Coverlet Protocols 79.13% lines and 66.35% branches.
+Three manual mutations detected after strengthening the wraparound case.
+Stryker discovery failed. StrictDoc 0.30.4 passed on native WSL only.
+Follow up on tests/Native vs tests/native and missing peer completions.
+Keep hosted CI disabled and PR #62 untouched.
+
 ## Live VeloSim VPI & Zero-GPI DirectSim Integration + 9-Protocol RTL Verification (`STB-FLG-027`, 2026-12-06)
 
 Base commit on `main`: `6fe3675` (+ sibling `J:\dev\VeloSim` `vpi.cpp` / `velosim_direct_capi.h` / `vpi_user.h` / `external_model.h` runtime extensions). This change set wires **VeloSim** live into SharpTestBench's simulator runner (`--sim velosim`) and in-process zero-GPI `NativeDirectSimModel`, and expands `tests/ProtocolRtlIntegration/` and `tests/SharpTestBench.Tests/` to **9 live protocol RTL suites** verified end-to-end across **VeloSim VPI**, **Icarus Verilog VPI**, and **in-process VeloSim DirectSim**:

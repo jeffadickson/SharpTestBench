@@ -503,3 +503,16 @@ RELATIONS:
   VALUE: tests/Fixtures/protocols/axi_memory.rtl.json
 - TYPE: File
   VALUE: tests/Fixtures/protocols/axis_fixture.rtl.json
+
+[REQUIREMENT]
+UID: STB-FLG-028
+STATUS: Draft
+TITLE: Memory window ownership and PCIe transaction isolation
+STATEMENT: The memory pool shall accept only the live window instance it issued. PCIe BAR and host RAM writes shall preserve disabled byte lanes. Endpoint and root requesters shall never overwrite outstanding tags, shall reject exhaustion before dispatch, and shall retain tags for canceled waiters until completion. See issue 68 and docs/protocol-isolation.md for verification.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/AddressSpace.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Pcie/PcieCore.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/ProtocolIsolationTests.cs
