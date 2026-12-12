@@ -2,6 +2,17 @@
 
 Read this file at the start of every new chat, Codex session, or VS Code agent session. Before EVERY commit, update this file with the actual current work, validation, remaining tasks and delivery state. Commit the updated prompt with the work. Do not merely change a timestamp or copy old results as fresh validation.
 
+## PCIe completions (STB-FLG-029, 2026-12-12)
+
+Local check-in based on e187ee2. Split I/O at DWORD boundaries, complete
+unsupported operations, reject short reads and honor asynchronous dispatch
+cancellation. See [comparison and evidence](docs/protocol-isolation.md).
+735 Windows tests passed, 234 .NET 11 round trips matched, Protocols coverage
+79.97% lines and 67.13% branches. StrictDoc passed in native WSL. Upstream
+exceptional-send tag retention reproduced with an isolated peer. No upstream
+submission or live cocotb run. Retain the outstanding-tag caveat for silent
+peers. Keep CI disabled and PR #62 untouched.
+
 ## Protocol isolation (STB-FLG-028, 2026-12-12)
 
 Issue #68, based on main 3f4e4ad, prepared for normal main push. Pool releases

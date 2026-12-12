@@ -516,3 +516,14 @@ RELATIONS:
   VALUE: src/SharpTestBench.Protocols/Pcie/PcieCore.cs
 - TYPE: File
   VALUE: tests/SharpTestBench.Tests/ProtocolIsolationTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-029
+STATUS: Draft
+TITLE: PCIe I/O completion and cancellation behavior
+STATEMENT: The managed model shall split one to four byte I/O accesses at DWORD boundaries, report unsupported non-posted requests, reject empty or prematurely terminated successful reads, and allow a caller to cancel during asynchronous dispatch without recycling the outstanding tag. See docs/protocol-isolation.md for verification and comparison limits.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Pcie/PcieCore.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/ProtocolCompletionTests.cs

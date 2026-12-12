@@ -67,3 +67,114 @@ appeared in the requirement and test source pages. Windows and WSL on the
 Windows checkout failed at STB-FLG-001 because Git tracks both tests/Native
 and tests/native and the working tree exposes just Native. Keep the separate
 case-sensitive checkout for export until the directory names are reconciled.
+
+## PCIe completion follow-up (STB-FLG-029)
+
+The host and function split a 1–4 byte I/O operation into two single-DWORD
+transactions if it crosses a DWORD boundary. Host routing checks both parts
+before the first dispatch. These are independent transactions. A failure on
+the second part cannot undo the first. An unsupported non-posted I/O operation
+receives an error completion. Posted memory writes keep their previous behavior.
+
+A read cannot succeed with missing data, mismatched DWORD length or a byte
+count below the outstanding length. The model still allows multi-packet reads.
+Cancellation covers asynchronous dispatch and the reply wait. It does not stop
+an accepted operation or release its tag early. A peer that never completes a
+request can still exhaust the link. A synchronous blocking peer is outside this
+cancellation guarantee.
+
+### Alex Forencich upstream comparison
+
+Compared cocotbext-pcie at 4befa5eb60f12bc7e1050509defbb9afc33a15a9
+with cocotbext-axi at 264319c17f0869e4d0efb15ad0e6d74e3bef453c.
+The external probes used the actual [region and TLP code](https://github.com/alexforencich/cocotbext-pcie/blob/4befa5eb60f12bc7e1050509defbb9afc33a15a9/cocotbext/pcie/core/region.py)
+with an inline scheduler substitute and a controlled peer. Unsupported reads
+and writes raised exceptions. Two bytes starting at offset three used masks 8
+then 1 for both directions. A successful no-data completion for four bytes
+raised Timeout. Source inspection of the device and root complex also showed
+unsupported I/O completion paths. The upstream tests did not use an HDL simulator.
+
+A separate exceptional-send case affects upstream [RootComplex](https://github.com/alexforencich/cocotbext-pcie/blob/4befa5eb60f12bc7e1050509defbb9afc33a15a9/cocotbext/pcie/core/rc.py#L267-L302)
+and [Function](https://github.com/alexforencich/cocotbext-pcie/blob/4befa5eb60f12bc7e1050509defbb9afc33a15a9/cocotbext/pcie/core/function.py#L510-L545).
+Their tag release follows the send and receive loop. Injecting OSError or
+asyncio.CancelledError before send acceptance left four of four tags active
+and blocked the next allocation for the 100 ms observation window. Returning
+None from recv_cpl left zero active. This tests an exception escaping the
+method, not cocotb scheduler cancellation semantics. A safe fix must distinguish
+failure before dispatch from a request that could still receive a late reply.
+
+The following isolated reproducer uses installed upstream packages. It needs
+no simulator. The local run imported the AXI address-space module directly to
+avoid loading unused bus adapters. It used the same allocator and operation
+methods as below.
+
+~~~python
+import asyncio
+from types import SimpleNamespace
+from cocotbext.pcie.core import RootComplex, Function
+from cocotbext.pcie.core.tlp import Tlp, TlpType
+
+async def probe(cls, mode):
+    # Initialize only the fields the real tag methods access.
+    obj = object.__new__(cls)
+    obj.tag_count, obj.current_tag = 4, 0
+    obj.tag_active = [False] * 256
+    obj.tag_release = asyncio.Event()
+    obj.pcie_cap = SimpleNamespace(extended_tag_field_enable=True)
+
+    async def send(req):
+        if mode == "error":
+            raise OSError("before acceptance")
+        if mode == "cancel":
+            raise asyncio.CancelledError()
+
+    async def receive(*args):
+        return None
+
+    obj.send, obj.recv_cpl = send, receive
+    req = Tlp()
+    req.fmt_type = TlpType.IO_WRITE
+    for _ in range(4):
+        try:
+            await obj.perform_nonposted_operation(req)
+        except (OSError, asyncio.CancelledError):
+            pass
+    print(cls.__name__, mode, sum(obj.tag_active))
+    if mode != "timeout":
+        try:
+            await asyncio.wait_for(obj.alloc_tag(), 0.1)
+        except asyncio.TimeoutError:
+            print("next allocation blocked")
+
+async def main():
+    for cls in (RootComplex, Function):
+        for mode in ("timeout", "error", "cancel"):
+            await probe(cls, mode)
+
+asyncio.run(main())
+~~~
+
+### Local verification, 2026-12-12
+
+Base e187ee2, PcieCore.cs blob d9cb9d41cc3c9cf69786754e4471c3987be25cca,
+ProtocolCompletionTests.cs blob 33146eef3fdcb12ad916cc521d4bed70c6e1719c.
+The Windows commands above apply with ProtocolCompletionTests as the class
+and an additional -longRunning 60 in the full xUnit target arguments.
+SDK 11.0.100, locked restore, clean Release builds for net10.0 and net11.0.
+All four new cases failed on the original code, then passed. The suite passed
+735/735 with no skips in 306.729 s under Coverlet 10.1.0 (xUnit seed 649577990).
+
+| Scope on .NET 10 | Lines | Branches |
+| --- | ---: | ---: |
+| SharpTestBench.Protocols | 9449/11815 | 4372/6512 |
+| Pcie/PcieCore.cs | 856/932 | 396/502 |
+
+Seed 20261212 exercised all 16 host I/O offset and length pairs, including
+six crossing pairs. Other tests included 257 rejected writes, cancellation
+with a gated sender, and deliberately malformed empty and short replies.
+A separate .NET 11 probe repeated 234 valid round trips (10 I/O and 112
+memory in each direction). The crossing read at offset three returned 05 06.
+A late reply did not change the canceled result. No native instruction
+coverage, code mutation score or open-ended fuzz campaign for this batch.
+StrictDoc 0.30.4 generated 193 HTML pages on a native WSL checkout and
+the flagship page contained STB-FLG-029.
