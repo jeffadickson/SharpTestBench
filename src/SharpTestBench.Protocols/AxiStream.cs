@@ -311,8 +311,8 @@ public sealed class AxiStreamSource : IDisposable
     readonly AxiStreamBus bus;
     readonly int lanes;
     readonly Queue<BeatItem> beatQueue = new();
-    readonly List<TaskCompletionSource> spaceWaiters = [];
-    readonly List<TaskCompletionSource> idleWaiters = [];
+    readonly StreamSignal spaceWaiters = new();
+    readonly StreamSignal idleWaiters = new();
     long queuedBytes;
     int queuedFrames;
     bool active;
@@ -385,14 +385,13 @@ public sealed class AxiStreamSource : IDisposable
     public async Task SendAsync(AxiStreamFrame frame, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(frame);
+        ct.ThrowIfCancellationRequested();
         EnsureStarted();
         while (Full)
         {
+            await spaceWaiters.WaitAsync(ct);
+            ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
             ct.ThrowIfCancellationRequested();
-            var tcs = new TaskCompletionSource(TaskCreationOptions.None);
-            spaceWaiters.Add(tcs);
-            using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
-            await tcs.Task;
         }
         EnqueueFrame(frame);
     }
@@ -406,12 +405,29 @@ public sealed class AxiStreamSource : IDisposable
     /// <summary>Alias for <see cref="SendAsync(ReadOnlySpan{byte}, CancellationToken)"/> matching <c>cocotbext-axi</c>.</summary>
     public Task WriteAsync(ReadOnlySpan<byte> data, CancellationToken ct = default) => SendAsync(data, ct);
 
-    /// <summary>Drops all queued beats.</summary>
+    /// <summary>Discards unsent frames. A frame already offered remains owned through TLAST.</summary>
     public void Clear()
     {
-        beatQueue.Clear();
-        queuedBytes = 0;
-        queuedFrames = 0;
+        // Snapshot the boundary before callbacks can enqueue new work.
+        bool retain = StartedFrame;
+        var discarded = new List<AxiStreamFrame>();
+        for (int i = beatQueue.Count; i > 0; i--)
+        {
+            var beat = beatQueue.Dequeue();
+            if (retain)
+            {
+                beatQueue.Enqueue(beat);
+                retain = !beat.IsLastOfFrame;
+                continue;
+            }
+            queuedBytes -= beat.PayloadBytes;
+            if (beat.IsLastOfFrame)
+            {
+                queuedFrames--;
+                discarded.Add(beat.Frame!);
+            }
+        }
+        foreach (var frame in discarded) frame.TxComplete?.TrySetCanceled();
         NotifySpace();
         NotifyIdle();
     }
@@ -420,15 +436,27 @@ public sealed class AxiStreamSource : IDisposable
     public Task WaitIdleAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (Idle) return Task.CompletedTask;
-        var tcs = new TaskCompletionSource(TaskCreationOptions.None);
-        idleWaiters.Add(tcs);
-        if (ct.CanBeCanceled)
+        ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
+        return Idle ? Task.CompletedTask : idleWaiters.WaitAsync(ct);
+    }
+
+    // A pause between beats leaves TVALID low but the frame is still open.
+    bool StartedFrame => active || (beatQueue.TryPeek(out var beat) && !beat.IsFirstOfFrame);
+
+    void AbortStartedFrame()
+    {
+        if (!StartedFrame) return;
+        active = false;
+        BeatItem beat;
+        do
         {
-            var reg = ct.Register(() => tcs.TrySetCanceled(ct));
-            _ = tcs.Task.ContinueWith(_ => reg.Dispose(), TaskScheduler.Default);
-        }
-        return tcs.Task;
+            beat = beatQueue.Dequeue();
+            queuedBytes -= beat.PayloadBytes;
+        } while (!beat.IsLastOfFrame);
+        queuedFrames--;
+        beat.Frame!.TxComplete?.TrySetCanceled();
+        NotifySpace();
+        NotifyIdle();
     }
 
     void EnqueueFrame(AxiStreamFrame frame)
@@ -468,6 +496,7 @@ public sealed class AxiStreamSource : IDisposable
 
     void EnsureStarted()
     {
+        ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
         if (started) return;
         started = true;
         loopTask = DriveLoopAsync(internalCts.Token);
@@ -482,7 +511,7 @@ public sealed class AxiStreamSource : IDisposable
             {
                 bus.TValid.Write(false);
                 bus.TLast?.Write(false);
-                active = false;
+                AbortStartedFrame();
                 await bus.Clock.RisingEdgeAsync(ct);
                 continue;
             }
@@ -498,9 +527,11 @@ public sealed class AxiStreamSource : IDisposable
             cycle++;
             await bus.Clock.RisingEdgeAsync(ct);
 
+            if (bus.IsInReset) continue;
             if (active && (bus.TReady is null || bus.TReady.Read()))
             {
                 var done = beatQueue.Dequeue();
+                active = false;
                 queuedBytes = Math.Max(0, queuedBytes - done.PayloadBytes);
                 if (done.IsLastOfFrame)
                 {
@@ -512,7 +543,6 @@ public sealed class AxiStreamSource : IDisposable
                     }
                 }
                 NotifySpace();
-                active = false;
 
                 if (beatQueue.Count > 0 && !Pause.ShouldPause(cycle))
                 {
@@ -546,24 +576,23 @@ public sealed class AxiStreamSource : IDisposable
 
     void NotifySpace()
     {
-        if (Full || spaceWaiters.Count == 0) return;
-        var arr = spaceWaiters.ToArray();
-        spaceWaiters.Clear();
-        foreach (var w in arr) w.TrySetResult();
+        if (!Full) spaceWaiters.Pulse();
     }
 
     void NotifyIdle()
     {
-        if (!Idle || idleWaiters.Count == 0) return;
-        var arr = idleWaiters.ToArray();
-        idleWaiters.Clear();
-        foreach (var w in arr) w.TrySetResult();
+        if (Idle) idleWaiters.Pulse();
     }
 
     /// <summary>Stops the source driver task.</summary>
     public void Dispose()
     {
+        if (internalCts.IsCancellationRequested) return;
         internalCts.Cancel();
+        spaceWaiters.Cancel();
+        idleWaiters.Cancel();
+        AbortStartedFrame();
+        Clear();
         internalCts.Dispose();
     }
 }
@@ -575,7 +604,7 @@ public sealed class AxiStreamSink : IDisposable
     readonly int lanes;
     readonly Queue<AxiStreamFrame> rxQueue = new();
     readonly Queue<byte> byteBuffer = new();
-    readonly List<TaskCompletionSource> rxWaiters = [];
+    readonly StreamSignal rxWaiters = new();
 
     bool started;
     readonly CancellationTokenSource internalCts = new();
@@ -615,14 +644,13 @@ public sealed class AxiStreamSink : IDisposable
     /// <summary>Awaits and returns the next complete received <see cref="AxiStreamFrame"/>.</summary>
     public async Task<AxiStreamFrame> RecvAsync(bool compact = true, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         EnsureStarted();
         while (rxQueue.Count == 0)
         {
+            await rxWaiters.WaitAsync(ct);
+            ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
             ct.ThrowIfCancellationRequested();
-            var tcs = new TaskCompletionSource(TaskCreationOptions.None);
-            rxWaiters.Add(tcs);
-            using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
-            await tcs.Task;
         }
         var f = rxQueue.Dequeue();
         if (compact) f.Compact();
@@ -643,19 +671,19 @@ public sealed class AxiStreamSink : IDisposable
     public async Task<byte[]> ReadAsync(int count, CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
+        ct.ThrowIfCancellationRequested();
         EnsureStarted();
         if (count == 0) return [];
-        var result = new List<byte>(count);
-        while (result.Count < count)
+        // Commit the dequeue only once the entire requested prefix is available.
+        DrainFramesToBytes();
+        while (byteBuffer.Count < count)
         {
+            await rxWaiters.WaitAsync(ct);
+            ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
+            ct.ThrowIfCancellationRequested();
             DrainFramesToBytes();
-            while (byteBuffer.Count > 0 && result.Count < count)
-                result.Add(byteBuffer.Dequeue());
-            if (result.Count >= count) break;
-            var frame = await RecvAsync(compact: true, ct);
-            foreach (byte b in frame.Data) byteBuffer.Enqueue(b);
         }
-        return [.. result];
+        return ReadNowait(count);
     }
 
     /// <summary>Clears all queued frames and byte buffers.</summary>
@@ -677,6 +705,7 @@ public sealed class AxiStreamSink : IDisposable
 
     void EnsureStarted()
     {
+        ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
         if (started) return;
         started = true;
         loopTask = RecvLoopAsync(internalCts.Token);
@@ -705,7 +734,7 @@ public sealed class AxiStreamSink : IDisposable
             bool ready = !Pause.ShouldPause(cycle++);
             bus.TReady?.Write(ready);
             await bus.Clock.RisingEdgeAsync(ct);
-            if (ready && bus.TValid.Read())
+            if (!bus.IsInReset && ready && bus.TValid.Read())
             {
                 if (curData.Count == 0) startPs = bus.Clock.CurrentTimePs;
                 bus.TData.ReadBytes(scratch);
@@ -738,9 +767,7 @@ public sealed class AxiStreamSink : IDisposable
                     };
                     rxQueue.Enqueue(frame);
                     curData.Clear(); curKeep.Clear(); curId?.Clear(); curDest?.Clear(); curUser?.Clear();
-                    var waiters = rxWaiters.ToArray();
-                    rxWaiters.Clear();
-                    foreach (var w in waiters) w.TrySetResult();
+                    rxWaiters.Pulse();
                 }
             }
         }
@@ -749,7 +776,9 @@ public sealed class AxiStreamSink : IDisposable
     /// <summary>Stops the sink receiver task.</summary>
     public void Dispose()
     {
+        if (internalCts.IsCancellationRequested) return;
         internalCts.Cancel();
+        rxWaiters.Cancel();
         internalCts.Dispose();
     }
 }

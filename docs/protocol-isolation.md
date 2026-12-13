@@ -245,3 +245,63 @@ and function regressions detected each change, by timeout and tag exhaustion
 respectively. Baseline and restored snapshots passed all three tests.
 These deterministic cases are not a general mutation score, a randomized
 fuzz campaign or native instruction coverage.
+
+## AXI-Stream and Ethernet recovery (STB-FLG-031, draft, 2026-12-12)
+
+Once an AXI source offers the first beat, Clear retains the entire remaining
+frame, even during backpressure or an inter-beat pause. Queue limits still
+include those bytes. Clear cancels TxComplete for discarded frames. Reset
+sampled at a transfer edge aborts the open frame, leaving later queued work
+intact. On MII, GMII, RGMII and XGMII the source aborts a dequeued frame on
+reset and the receiver drops partial data and timing. Supply a separate
+completion source for each transmission. Cancellation of a pending AXI byte
+read leaves the prefix in the byte buffer for ReadAsync or ReadNowait.
+It does not restore the original frame boundaries. Dispose releases waiters
+and cancels outstanding transmissions. Call endpoint methods on the simulator
+thread. The signal broadcasts state changes and readers recheck availability.
+
+Verification used the Windows working tree based on a9b08fa, SDK 11.0.101
+from outside the checkout (the exact 11.0.100 pin was unavailable), .NET
+10.0.16, xUnit 3.2.2 and Coverlet 10.1.0. From an existing external artifact
+directory with the absolute test project in $proj and output path in $out,
+run the following. For integration tests place the resulting Release test
+files under a checkout-local build directory so the runner can find the
+solution. Set $assembly to the resulting test DLL and $cover to the cached
+Coverlet console DLL.
+
+```powershell
+if (!(Test-Path -LiteralPath $out -PathType Container)) { throw 'Missing output directory' }
+dotnet restore $proj --locked-mode --artifacts-path $out
+dotnet build $proj -c Release --no-restore --artifacts-path $out
+dotnet $assembly -class SharpTestBench.Tests.ProtocolStreamRecoveryTests
+dotnet $cover $assembly --target dotnet --targetargs "$assembly -longRunning 60" --include '[SharpTestBench.Protocols]*' --format cobertura --output (Join-Path $out full.xml)
+```
+
+The ten focused cases passed, including 64 variable-length payload and
+stall trials per clear variant (System.Random seed 20261212). The separate
+local net11 audit probe observed no stuck transfers or false successes in
+64 control, 64 clear and 64 replacement trials with the same seed. After
+3 and 90 reset ticks the next GMII frame was 72 bytes with valid FCS and
+a fresh delimiter timestamp. Both isolated manual mutations were detected
+by the final tests. Forcing retain to false failed both clear cases.
+Suppressing abort completion cancellation failed all five Ethernet cases.
+These are virtual-clock checks, not physical timing validation, exhaustive
+fuzzing or a Stryker score. StrictDoc exported 196 HTML files in WSL with
+STB-FLG-031 present. The test clock correction after that export changed
+no trace paths.
+
+The initial external assembly location caused 11 solution discovery failures.
+With the same binaries under build/stream-a9b08fa, 748/748 passed in
+539.224 s, zero skips, seed 1041614130, including VeloSim direct tests.
+Managed coverage includes whole files, excluding native instructions and HDL.
+No separate Verilator or Linux regression was run.
+
+| Scope | Lines | Branches |
+| --- | ---: | ---: |
+| SharpTestBench.Protocols | 9678/11933 | 4532/6608 |
+| AxiStream.cs | 452/485 | 269/348 |
+| Ethernet/EthInterfaces.cs | 690/795 | 409/542 |
+| StreamSignal.cs | 9/9 | 5/6 |
+
+Tested Git blobs in table order after the assembly row were 99c05045,
+b3367c0d and 6188ed72. ProtocolStreamRecoveryTests.cs was 4f8350b1.

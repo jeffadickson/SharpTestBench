@@ -11,8 +11,10 @@ public sealed class MiiSource : IDisposable
     readonly bool resetActiveHigh;
     readonly IBitPin? enable;
     readonly Queue<GmiiFrame> queue = new();
-    readonly List<TaskCompletionSource> idleWaiters = [];
+    readonly StreamSignal idleWaiters = new();
     bool active;
+    GmiiFrame? currentFrame;
+    bool InReset => reset is not null && reset.Read() == resetActiveHigh;
     bool started;
     readonly CancellationTokenSource internalCts = new();
     Task? loopTask;
@@ -66,25 +68,25 @@ public sealed class MiiSource : IDisposable
     }
 
     /// <summary>Drops all queued frames.</summary>
-    public void Clear() => queue.Clear();
+    public void Clear()
+    {
+        var discarded = queue.ToArray();
+        queue.Clear();
+        foreach (var frame in discarded) frame.TxComplete?.TrySetCanceled();
+        if (Idle) idleWaiters.Pulse();
+    }
 
     /// <summary>Waits until all queued frames have completed transmission.</summary>
     public Task WaitIdleAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (Idle) return Task.CompletedTask;
-        var tcs = new TaskCompletionSource(TaskCreationOptions.None);
-        idleWaiters.Add(tcs);
-        if (ct.CanBeCanceled)
-        {
-            var reg = ct.Register(() => tcs.TrySetCanceled(ct));
-            _ = tcs.Task.ContinueWith(_ => reg.Dispose(), TaskScheduler.Default);
-        }
-        return tcs.Task;
+        ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
+        return Idle ? Task.CompletedTask : idleWaiters.WaitAsync(ct);
     }
 
     void EnsureStarted()
     {
+        ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
         if (started) return;
         started = true;
         loopTask = RunLoopAsync(internalCts.Token);
@@ -94,10 +96,14 @@ public sealed class MiiSource : IDisposable
     {
         while (!ct.IsCancellationRequested)
         {
-            if (reset is not null && reset.Read() == resetActiveHigh)
+            if (InReset)
             {
                 dv.Write(false); er?.Write(false); data.WriteUInt64(0);
                 active = false;
+                var aborted = currentFrame;
+                currentFrame = null;
+                aborted?.TxComplete?.TrySetCanceled();
+                if (Idle) idleWaiters.Pulse();
                 await clock.RisingEdgeAsync(ct);
                 continue;
             }
@@ -110,6 +116,8 @@ public sealed class MiiSource : IDisposable
             }
 
             var frame = queue.Dequeue();
+            currentFrame = frame;
+            frame.SimTimeSfd = 0;
             active = true;
             frame.SimTimeStart = clock.CurrentTimePs;
             for (int i = 0; i < frame.Data.Length; i++)
@@ -121,34 +129,52 @@ public sealed class MiiSource : IDisposable
                 for (int nib = 0; nib < 2; nib++)
                 {
                     while (enable is not null && !enable.Read())
+                    {
                         await clock.RisingEdgeAsync(ct);
+                        if (InReset) goto ResetFrame;
+                    }
                     data.WriteUInt64((ulong)(nib == 0 ? (b & 0xF) : ((b >> 4) & 0xF)));
                     dv.Write(true);
                     er?.Write(e);
                     await clock.RisingEdgeAsync(ct);
+                    if (InReset) goto ResetFrame;
                 }
             }
             frame.SimTimeEnd = clock.CurrentTimePs;
             dv.Write(false);
             er?.Write(false);
             data.WriteUInt64(0);
+            currentFrame = null;
             frame.TxComplete?.TrySetResult(frame);
 
             for (int g = 0; g < IfgBytes * 2; g++)
+            {
                 await clock.RisingEdgeAsync(ct);
+                if (InReset) goto ResetFrame;
+            }
+        ResetFrame:
+            // Re-enter the reset branch without driving another symbol.
+            continue;
         }
     }
 
     void NotifyIdle()
     {
-        if (!Idle || idleWaiters.Count == 0) return;
-        var arr = idleWaiters.ToArray();
-        idleWaiters.Clear();
-        foreach (var w in arr) w.TrySetResult();
+        if (Idle) idleWaiters.Pulse();
     }
 
     /// <summary>Stops the MII transmitter task.</summary>
-    public void Dispose() { internalCts.Cancel(); internalCts.Dispose(); }
+    public void Dispose()
+    {
+        if (internalCts.IsCancellationRequested) return;
+        internalCts.Cancel();
+        idleWaiters.Cancel();
+        currentFrame?.TxComplete?.TrySetCanceled();
+        currentFrame = null;
+        active = false;
+        Clear();
+        internalCts.Dispose();
+    }
 }
 
 /// <summary>IEEE 802.3 MII (4-bit nibble) receive sink and monitor.</summary>
@@ -162,7 +188,7 @@ public sealed class MiiSink : IDisposable
     readonly bool resetActiveHigh;
     readonly IBitPin? enable;
     readonly Queue<GmiiFrame> rxQueue = new();
-    readonly List<TaskCompletionSource> waiters = [];
+    readonly StreamSignal waiters = new();
     bool started;
     readonly CancellationTokenSource internalCts = new();
     Task? loopTask;
@@ -200,14 +226,13 @@ public sealed class MiiSink : IDisposable
     /// <summary>Awaits and returns the next received <see cref="GmiiFrame"/>.</summary>
     public async Task<GmiiFrame> RecvAsync(CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         EnsureStarted();
         while (rxQueue.Count == 0)
         {
+            await waiters.WaitAsync(ct);
+            ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
             ct.ThrowIfCancellationRequested();
-            var tcs = new TaskCompletionSource(TaskCreationOptions.None);
-            waiters.Add(tcs);
-            using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
-            await tcs.Task;
         }
         return rxQueue.Dequeue();
     }
@@ -217,6 +242,7 @@ public sealed class MiiSink : IDisposable
 
     void EnsureStarted()
     {
+        ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
         if (started) return;
         started = true;
         loopTask = RunLoopAsync(internalCts.Token);
@@ -236,7 +262,7 @@ public sealed class MiiSink : IDisposable
             await clock.RisingEdgeAsync(ct);
             if (reset is not null && reset.Read() == resetActiveHigh)
             {
-                bytes.Clear(); errs.Clear(); haveLow = false;
+                bytes.Clear(); errs.Clear(); haveLow = false; startPs = sfdPs = 0;
                 continue;
             }
             if (enable is not null && !enable.Read()) continue;
@@ -271,15 +297,19 @@ public sealed class MiiSink : IDisposable
                 };
                 rxQueue.Enqueue(frame);
                 bytes.Clear(); errs.Clear(); haveLow = false; sfdPs = 0;
-                var arr = waiters.ToArray();
-                waiters.Clear();
-                foreach (var w in arr) w.TrySetResult();
+                waiters.Pulse();
             }
         }
     }
 
     /// <summary>Stops the MII receiver task.</summary>
-    public void Dispose() { internalCts.Cancel(); internalCts.Dispose(); }
+    public void Dispose()
+    {
+        if (internalCts.IsCancellationRequested) return;
+        internalCts.Cancel();
+        waiters.Cancel();
+        internalCts.Dispose();
+    }
 }
 
 /// <summary>IEEE 802.3 MII PHY chip model wrapping RX <see cref="MiiSource"/> and TX <see cref="MiiSink"/> with speed control.</summary>
@@ -328,8 +358,10 @@ public sealed class GmiiSource : IDisposable
     readonly IBitPin? enable;
     readonly IBitPin? miiSelect;
     readonly Queue<GmiiFrame> queue = new();
-    readonly List<TaskCompletionSource> idleWaiters = [];
+    readonly StreamSignal idleWaiters = new();
     bool active;
+    GmiiFrame? currentFrame;
+    bool InReset => reset is not null && reset.Read() == resetActiveHigh;
     bool started;
     readonly CancellationTokenSource internalCts = new();
     Task? loopTask;
@@ -374,21 +406,20 @@ public sealed class GmiiSource : IDisposable
     /// <summary>Enqueues a frame.</summary>
     public Task SendAsync(GmiiFrame frame, CancellationToken ct = default) { ct.ThrowIfCancellationRequested(); SendNowait(frame); return Task.CompletedTask; }
     /// <summary>Clears queued frames.</summary>
-    public void Clear() => queue.Clear();
+    public void Clear()
+    {
+        var discarded = queue.ToArray();
+        queue.Clear();
+        foreach (var frame in discarded) frame.TxComplete?.TrySetCanceled();
+        if (Idle) idleWaiters.Pulse();
+    }
 
     /// <summary>Waits until all queued frames complete transmission.</summary>
     public Task WaitIdleAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (Idle) return Task.CompletedTask;
-        var tcs = new TaskCompletionSource(TaskCreationOptions.None);
-        idleWaiters.Add(tcs);
-        if (ct.CanBeCanceled)
-        {
-            var reg = ct.Register(() => tcs.TrySetCanceled(ct));
-            _ = tcs.Task.ContinueWith(_ => reg.Dispose(), TaskScheduler.Default);
-        }
-        return tcs.Task;
+        ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
+        return Idle ? Task.CompletedTask : idleWaiters.WaitAsync(ct);
     }
 
     void EnsureStarted() { if (!started) { started = true; loopTask = RunLoopAsync(internalCts.Token); } }
@@ -397,22 +428,27 @@ public sealed class GmiiSource : IDisposable
     {
         while (!ct.IsCancellationRequested)
         {
-            if (reset is not null && reset.Read() == resetActiveHigh)
+            if (InReset)
             {
                 dv.Write(false); er?.Write(false); data.WriteUInt64(0);
                 active = false;
+                var aborted = currentFrame;
+                currentFrame = null;
+                aborted?.TxComplete?.TrySetCanceled();
+                if (Idle) idleWaiters.Pulse();
                 await clock.RisingEdgeAsync(ct);
                 continue;
             }
             if (queue.Count == 0)
             {
                 active = false;
-                var arr = idleWaiters.ToArray(); idleWaiters.Clear();
-                foreach (var w in arr) w.TrySetResult();
+                idleWaiters.Pulse();
                 await clock.RisingEdgeAsync(ct);
                 continue;
             }
             var frame = queue.Dequeue();
+            currentFrame = frame;
+            frame.SimTimeSfd = 0;
             active = true;
             frame.SimTimeStart = clock.CurrentTimePs;
             bool mii = miiSelect?.Read() ?? MiiMode;
@@ -426,31 +462,59 @@ public sealed class GmiiSource : IDisposable
                 {
                     for (int nib = 0; nib < 2; nib++)
                     {
-                        while (enable is not null && !enable.Read()) await clock.RisingEdgeAsync(ct);
+                        while (enable is not null && !enable.Read())
+                        {
+                            await clock.RisingEdgeAsync(ct);
+                            if (InReset) goto ResetFrame;
+                        }
                         data.WriteUInt64((ulong)(nib == 0 ? (b & 0xF) : ((b >> 4) & 0xF)));
                         dv.Write(true); er?.Write(e);
                         await clock.RisingEdgeAsync(ct);
+                        if (InReset) goto ResetFrame;
                     }
                 }
                 else
                 {
-                    while (enable is not null && !enable.Read()) await clock.RisingEdgeAsync(ct);
+                    while (enable is not null && !enable.Read())
+                    {
+                        await clock.RisingEdgeAsync(ct);
+                        if (InReset) goto ResetFrame;
+                    }
                     data.WriteUInt64(b);
                     dv.Write(true); er?.Write(e);
                     await clock.RisingEdgeAsync(ct);
+                    if (InReset) goto ResetFrame;
                 }
             }
             frame.SimTimeEnd = clock.CurrentTimePs;
             dv.Write(false); er?.Write(false); data.WriteUInt64(0);
+            currentFrame = null;
             frame.TxComplete?.TrySetResult(frame);
 
             int gapCycles = mii ? IfgBytes * 2 : IfgBytes;
-            for (int g = 0; g < gapCycles; g++) await clock.RisingEdgeAsync(ct);
+            for (int g = 0; g < gapCycles; g++)
+            {
+                await clock.RisingEdgeAsync(ct);
+                if (InReset) goto ResetFrame;
+            }
+        ResetFrame:
+            // Re-enter the reset branch without driving another symbol.
+            continue;
         }
     }
 
     /// <inheritdoc />
-    public void Dispose() { internalCts.Cancel(); internalCts.Dispose(); }
+    public void Dispose()
+    {
+        if (internalCts.IsCancellationRequested) return;
+        internalCts.Cancel();
+        idleWaiters.Cancel();
+        currentFrame?.TxComplete?.TrySetCanceled();
+        currentFrame = null;
+        active = false;
+        Clear();
+        internalCts.Dispose();
+    }
 }
 
 /// <summary>IEEE 802.3 GMII (8-bit, with 4-bit MII fallback) receive sink.</summary>
@@ -465,7 +529,7 @@ public sealed class GmiiSink : IDisposable
     readonly IBitPin? enable;
     readonly IBitPin? miiSelect;
     readonly Queue<GmiiFrame> rxQueue = new();
-    readonly List<TaskCompletionSource> waiters = [];
+    readonly StreamSignal waiters = new();
     bool started;
     readonly CancellationTokenSource internalCts = new();
     Task? loopTask;
@@ -505,14 +569,13 @@ public sealed class GmiiSink : IDisposable
     /// <summary>Awaits the next received <see cref="GmiiFrame"/>.</summary>
     public async Task<GmiiFrame> RecvAsync(CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         EnsureStarted();
         while (rxQueue.Count == 0)
         {
+            await waiters.WaitAsync(ct);
+            ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
             ct.ThrowIfCancellationRequested();
-            var tcs = new TaskCompletionSource(TaskCreationOptions.None);
-            waiters.Add(tcs);
-            using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
-            await tcs.Task;
         }
         return rxQueue.Dequeue();
     }
@@ -534,7 +597,7 @@ public sealed class GmiiSink : IDisposable
         while (!ct.IsCancellationRequested)
         {
             await clock.RisingEdgeAsync(ct);
-            if (reset is not null && reset.Read() == resetActiveHigh) { bytes.Clear(); errs.Clear(); haveLow = false; continue; }
+            if (reset is not null && reset.Read() == resetActiveHigh) { bytes.Clear(); errs.Clear(); haveLow = false; startPs = sfdPs = 0; continue; }
             if (enable is not null && !enable.Read()) continue;
 
             if (dv.Read())
@@ -569,14 +632,19 @@ public sealed class GmiiSink : IDisposable
                     SimTimeEnd = clock.CurrentTimePs
                 });
                 bytes.Clear(); errs.Clear(); haveLow = false; sfdPs = 0;
-                var arr = waiters.ToArray(); waiters.Clear();
-                foreach (var w in arr) w.TrySetResult();
+                waiters.Pulse();
             }
         }
     }
 
     /// <inheritdoc />
-    public void Dispose() { internalCts.Cancel(); internalCts.Dispose(); }
+    public void Dispose()
+    {
+        if (internalCts.IsCancellationRequested) return;
+        internalCts.Cancel();
+        waiters.Cancel();
+        internalCts.Dispose();
+    }
 }
 
 /// <summary>IEEE 802.3 GMII/MII PHY chip model supporting 10M/100M/1G speed switching.</summary>
@@ -625,8 +693,10 @@ public sealed class RgmiiSource : IDisposable
     readonly IBitPin? reset;
     readonly bool resetActiveHigh;
     readonly Queue<GmiiFrame> queue = new();
-    readonly List<TaskCompletionSource> idleWaiters = [];
+    readonly StreamSignal idleWaiters = new();
     bool active;
+    GmiiFrame? currentFrame;
+    bool InReset => reset is not null && reset.Read() == resetActiveHigh;
     bool started;
     readonly CancellationTokenSource internalCts = new();
     Task? loopTask;
@@ -660,21 +730,20 @@ public sealed class RgmiiSource : IDisposable
     /// <summary>Enqueues an RGMII frame.</summary>
     public Task SendAsync(GmiiFrame frame, CancellationToken ct = default) { ct.ThrowIfCancellationRequested(); SendNowait(frame); return Task.CompletedTask; }
     /// <summary>Clears queued frames.</summary>
-    public void Clear() => queue.Clear();
+    public void Clear()
+    {
+        var discarded = queue.ToArray();
+        queue.Clear();
+        foreach (var frame in discarded) frame.TxComplete?.TrySetCanceled();
+        if (Idle) idleWaiters.Pulse();
+    }
 
     /// <summary>Waits until all queued frames complete transmission.</summary>
     public Task WaitIdleAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (Idle) return Task.CompletedTask;
-        var tcs = new TaskCompletionSource(TaskCreationOptions.None);
-        idleWaiters.Add(tcs);
-        if (ct.CanBeCanceled)
-        {
-            var reg = ct.Register(() => tcs.TrySetCanceled(ct));
-            _ = tcs.Task.ContinueWith(_ => reg.Dispose(), TaskScheduler.Default);
-        }
-        return tcs.Task;
+        ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
+        return Idle ? Task.CompletedTask : idleWaiters.WaitAsync(ct);
     }
 
     void EnsureStarted() { if (!started) { started = true; loopTask = RunLoopAsync(internalCts.Token); } }
@@ -683,22 +752,27 @@ public sealed class RgmiiSource : IDisposable
     {
         while (!ct.IsCancellationRequested)
         {
-            if (reset is not null && reset.Read() == resetActiveHigh)
+            if (InReset)
             {
                 ctl.Write(false); data.WriteUInt64(0); active = false;
+                var aborted = currentFrame;
+                currentFrame = null;
+                aborted?.TxComplete?.TrySetCanceled();
+                if (Idle) idleWaiters.Pulse();
                 await clock.RisingEdgeAsync(ct);
                 continue;
             }
             if (queue.Count == 0)
             {
                 active = false;
-                var arr = idleWaiters.ToArray(); idleWaiters.Clear();
-                foreach (var w in arr) w.TrySetResult();
+                idleWaiters.Pulse();
                 await clock.RisingEdgeAsync(ct);
                 continue;
             }
 
             var frame = queue.Dequeue();
+            currentFrame = frame;
+            frame.SimTimeSfd = 0;
             active = true;
             frame.SimTimeStart = clock.CurrentTimePs;
             for (int i = 0; i < frame.Data.Length; i++)
@@ -711,24 +785,44 @@ public sealed class RgmiiSource : IDisposable
                 data.WriteUInt64((ulong)(b & 0xF));
                 ctl.Write(true);
                 await clock.RisingEdgeAsync(ct);
+                if (InReset) goto ResetFrame;
 
                 // Falling edge phase (1G DDR) or next rising edge (10/100M SDR): high nibble + (tx_en ^ tx_er).
                 data.WriteUInt64((ulong)((b >> 4) & 0xF));
                 ctl.Write(DdrMode ? (true ^ e) : true);
                 await (DdrMode ? clock.FallingEdgeAsync(ct) : clock.RisingEdgeAsync(ct));
+                if (InReset) goto ResetFrame;
             }
             frame.SimTimeEnd = clock.CurrentTimePs;
             ctl.Write(false);
             data.WriteUInt64(0);
+            currentFrame = null;
             frame.TxComplete?.TrySetResult(frame);
 
             int gapEdges = DdrMode ? IfgBytes : IfgBytes * 2;
-            for (int g = 0; g < gapEdges; g++) await clock.RisingEdgeAsync(ct);
+            for (int g = 0; g < gapEdges; g++)
+            {
+                await clock.RisingEdgeAsync(ct);
+                if (InReset) goto ResetFrame;
+            }
+        ResetFrame:
+            // Re-enter the reset branch without driving another symbol.
+            continue;
         }
     }
 
     /// <inheritdoc />
-    public void Dispose() { internalCts.Cancel(); internalCts.Dispose(); }
+    public void Dispose()
+    {
+        if (internalCts.IsCancellationRequested) return;
+        internalCts.Cancel();
+        idleWaiters.Cancel();
+        currentFrame?.TxComplete?.TrySetCanceled();
+        currentFrame = null;
+        active = false;
+        Clear();
+        internalCts.Dispose();
+    }
 }
 
 /// <summary>RGMII receive sink supporting 1G DDR (rising+falling edge sampling) and 10/100M SDR.</summary>
@@ -740,7 +834,7 @@ public sealed class RgmiiSink : IDisposable
     readonly IBitPin? reset;
     readonly bool resetActiveHigh;
     readonly Queue<GmiiFrame> rxQueue = new();
-    readonly List<TaskCompletionSource> waiters = [];
+    readonly StreamSignal waiters = new();
     bool started;
     readonly CancellationTokenSource internalCts = new();
     Task? loopTask;
@@ -770,14 +864,13 @@ public sealed class RgmiiSink : IDisposable
     /// <summary>Awaits and returns the next received <see cref="GmiiFrame"/>.</summary>
     public async Task<GmiiFrame> RecvAsync(CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         EnsureStarted();
         while (rxQueue.Count == 0)
         {
+            await waiters.WaitAsync(ct);
+            ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
             ct.ThrowIfCancellationRequested();
-            var tcs = new TaskCompletionSource(TaskCreationOptions.None);
-            waiters.Add(tcs);
-            using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
-            await tcs.Task;
         }
         return rxQueue.Dequeue();
     }
@@ -796,7 +889,7 @@ public sealed class RgmiiSink : IDisposable
         while (!ct.IsCancellationRequested)
         {
             await clock.RisingEdgeAsync(ct);
-            if (reset is not null && reset.Read() == resetActiveHigh) { bytes.Clear(); errs.Clear(); continue; }
+            if (ResetSample()) continue;
 
             bool dvRise = ctl.Read();
             byte nibLo = (byte)(data.ReadUInt64() & 0xF);
@@ -804,6 +897,7 @@ public sealed class RgmiiSink : IDisposable
             if (DdrMode)
             {
                 await clock.FallingEdgeAsync(ct);
+                if (ResetSample()) continue;
                 bool ctlFall = ctl.Read();
                 byte nibHi = (byte)(data.ReadUInt64() & 0xF);
                 bool err = dvRise ^ ctlFall;
@@ -826,6 +920,7 @@ public sealed class RgmiiSink : IDisposable
                 {
                     if (bytes.Count == 0) startPs = clock.CurrentTimePs;
                     await clock.RisingEdgeAsync(ct);
+                    if (ResetSample()) continue;
                     bool dvNext = ctl.Read();
                     byte nibHi = (byte)(data.ReadUInt64() & 0xF);
                     if (dvNext)
@@ -844,6 +939,15 @@ public sealed class RgmiiSink : IDisposable
             }
         }
 
+        bool ResetSample()
+        {
+            if (reset is null || reset.Read() != resetActiveHigh) return false;
+            bytes.Clear();
+            errs.Clear();
+            startPs = sfdPs = 0;
+            return true;
+        }
+
         void EmitFrame()
         {
             rxQueue.Enqueue(new GmiiFrame([.. bytes], [.. errs])
@@ -853,13 +957,18 @@ public sealed class RgmiiSink : IDisposable
                 SimTimeEnd = clock.CurrentTimePs
             });
             bytes.Clear(); errs.Clear(); sfdPs = 0;
-            var arr = waiters.ToArray(); waiters.Clear();
-            foreach (var w in arr) w.TrySetResult();
+            waiters.Pulse();
         }
     }
 
     /// <inheritdoc />
-    public void Dispose() { internalCts.Cancel(); internalCts.Dispose(); }
+    public void Dispose()
+    {
+        if (internalCts.IsCancellationRequested) return;
+        internalCts.Cancel();
+        waiters.Cancel();
+        internalCts.Dispose();
+    }
 }
 
 /// <summary>RGMII PHY chip model wrapping RX <see cref="RgmiiSource"/> and TX <see cref="RgmiiSink"/> with 10M/100M/1G speed switching.</summary>
@@ -910,8 +1019,10 @@ public sealed class XgmiiSource : IDisposable
     readonly IBitPin? enable;
     readonly int lanes;
     readonly Queue<XgmiiFrame> queue = new();
-    readonly List<TaskCompletionSource> idleWaiters = [];
+    readonly StreamSignal idleWaiters = new();
     bool active;
+    XgmiiFrame? currentFrame;
+    bool InReset => reset is not null && reset.Read() == resetActiveHigh;
     bool started;
     readonly CancellationTokenSource internalCts = new();
     Task? loopTask;
@@ -953,21 +1064,20 @@ public sealed class XgmiiSource : IDisposable
     /// <summary>Enqueues an XGMII frame.</summary>
     public Task SendAsync(XgmiiFrame frame, CancellationToken ct = default) { ct.ThrowIfCancellationRequested(); SendNowait(frame); return Task.CompletedTask; }
     /// <summary>Clears queued frames.</summary>
-    public void Clear() => queue.Clear();
+    public void Clear()
+    {
+        var discarded = queue.ToArray();
+        queue.Clear();
+        foreach (var frame in discarded) frame.TxComplete?.TrySetCanceled();
+        if (Idle) idleWaiters.Pulse();
+    }
 
     /// <summary>Waits until all queued frames complete transmission.</summary>
     public Task WaitIdleAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (Idle) return Task.CompletedTask;
-        var tcs = new TaskCompletionSource(TaskCreationOptions.None);
-        idleWaiters.Add(tcs);
-        if (ct.CanBeCanceled)
-        {
-            var reg = ct.Register(() => tcs.TrySetCanceled(ct));
-            _ = tcs.Task.ContinueWith(_ => reg.Dispose(), TaskScheduler.Default);
-        }
-        return tcs.Task;
+        ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
+        return Idle ? Task.CompletedTask : idleWaiters.WaitAsync(ct);
     }
 
     void EnsureStarted() { if (!started) { started = true; loopTask = RunLoopAsync(internalCts.Token); } }
@@ -993,10 +1103,14 @@ public sealed class XgmiiSource : IDisposable
 
         while (!ct.IsCancellationRequested)
         {
-            if (reset is not null && reset.Read() == resetActiveHigh)
+            if (InReset)
             {
                 DriveIdle();
                 active = false;
+                var aborted = currentFrame;
+                currentFrame = null;
+                aborted?.TxComplete?.TrySetCanceled();
+                if (Idle) idleWaiters.Pulse();
                 dic = 0;
                 minNextStartLane = 0;
                 idleRun = IfgBytes;
@@ -1011,13 +1125,14 @@ public sealed class XgmiiSource : IDisposable
                 active = false;
                 idleRun = IfgBytes;
                 targetIfg = IfgBytes;
-                var arr = idleWaiters.ToArray(); idleWaiters.Clear();
-                foreach (var w in arr) w.TrySetResult();
+                idleWaiters.Pulse();
                 await clock.RisingEdgeAsync(ct);
                 continue;
             }
 
             var frame = queue.Dequeue();
+            currentFrame = frame;
+            frame.SimTimeSfd = 0;
             active = true;
             int startLane = (lanes == 8 && EnableDic && minNextStartLane == 4) ? 4 : 0;
             // Ensure at least targetIfg (IfgBytes - dic credit) gap before starting.
@@ -1025,6 +1140,7 @@ public sealed class XgmiiSource : IDisposable
             {
                 DriveIdle();
                 await clock.RisingEdgeAsync(ct);
+                if (InReset) goto ResetFrame;
                 idleRun += lanes;
                 startLane = 0;
             }
@@ -1034,7 +1150,11 @@ public sealed class XgmiiSource : IDisposable
             int pos = 0;
             while (pos < frame.Data.Length)
             {
-                while (enable is not null && !enable.Read()) await clock.RisingEdgeAsync(ct);
+                while (enable is not null && !enable.Read())
+                {
+                    await clock.RisingEdgeAsync(ct);
+                    if (InReset) goto ResetFrame;
+                }
                 ulong dWord = 0;
                 ulong cWord = 0;
                 for (int l = 0; l < lanes; l++)
@@ -1057,8 +1177,10 @@ public sealed class XgmiiSource : IDisposable
                 data.WriteUInt64(dWord);
                 ctrl.WriteUInt64(cWord);
                 await clock.RisingEdgeAsync(ct);
+                if (InReset) goto ResetFrame;
             }
             frame.SimTimeEnd = clock.CurrentTimePs;
+            currentFrame = null;
             frame.TxComplete?.TrySetResult(frame);
 
             int endLane = (startLane + frame.Data.Length) % lanes;
@@ -1074,6 +1196,7 @@ public sealed class XgmiiSource : IDisposable
                 {
                     DriveIdle();
                     await clock.RisingEdgeAsync(ct);
+                    if (InReset) goto ResetFrame;
                     idleRun += lanes;
                 }
             }
@@ -1094,9 +1217,13 @@ public sealed class XgmiiSource : IDisposable
                 {
                     DriveIdle();
                     await clock.RisingEdgeAsync(ct);
+                    if (InReset) goto ResetFrame;
                     idleRun += lanes;
                 }
             }
+        ResetFrame:
+            // Re-enter the reset branch without driving another symbol.
+            continue;
         }
     }
 
@@ -1107,7 +1234,17 @@ public sealed class XgmiiSource : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() { internalCts.Cancel(); internalCts.Dispose(); }
+    public void Dispose()
+    {
+        if (internalCts.IsCancellationRequested) return;
+        internalCts.Cancel();
+        idleWaiters.Cancel();
+        currentFrame?.TxComplete?.TrySetCanceled();
+        currentFrame = null;
+        active = false;
+        Clear();
+        internalCts.Dispose();
+    }
 }
 
 /// <summary>10GBASE-R XGMII receive sink supporting 32-bit and 64-bit interfaces with lane-0/4 start alignment.</summary>
@@ -1121,7 +1258,7 @@ public sealed class XgmiiSink : IDisposable
     readonly IBitPin? enable;
     readonly int lanes;
     readonly Queue<XgmiiFrame> rxQueue = new();
-    readonly List<TaskCompletionSource> waiters = [];
+    readonly StreamSignal waiters = new();
     bool started;
     readonly CancellationTokenSource internalCts = new();
     Task? loopTask;
@@ -1158,14 +1295,13 @@ public sealed class XgmiiSink : IDisposable
     /// <summary>Awaits and returns the next received <see cref="XgmiiFrame"/>.</summary>
     public async Task<XgmiiFrame> RecvAsync(CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         EnsureStarted();
         while (rxQueue.Count == 0)
         {
+            await waiters.WaitAsync(ct);
+            ObjectDisposedException.ThrowIf(internalCts.IsCancellationRequested, this);
             ct.ThrowIfCancellationRequested();
-            var tcs = new TaskCompletionSource(TaskCreationOptions.None);
-            waiters.Add(tcs);
-            using var reg = ct.CanBeCanceled ? ct.Register(() => tcs.TrySetCanceled(ct)) : default;
-            await tcs.Task;
         }
         return rxQueue.Dequeue();
     }
@@ -1188,7 +1324,7 @@ public sealed class XgmiiSink : IDisposable
             await clock.RisingEdgeAsync(ct);
             if (reset is not null && reset.Read() == resetActiveHigh)
             {
-                frameData.Clear(); frameCtrl.Clear(); inFrame = false;
+                frameData.Clear(); frameCtrl.Clear(); inFrame = false; startPs = sfdPs = 0;
                 continue;
             }
             if (enable is not null && !enable.Read()) continue;
@@ -1231,8 +1367,7 @@ public sealed class XgmiiSink : IDisposable
                         inFrame = false;
                         frameData.Clear();
                         frameCtrl.Clear();
-                        var arr = waiters.ToArray(); waiters.Clear();
-                        foreach (var w in arr) w.TrySetResult();
+                        waiters.Pulse();
                     }
                 }
             }
@@ -1240,5 +1375,11 @@ public sealed class XgmiiSink : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() { internalCts.Cancel(); internalCts.Dispose(); }
+    public void Dispose()
+    {
+        if (internalCts.IsCancellationRequested) return;
+        internalCts.Cancel();
+        waiters.Cancel();
+        internalCts.Dispose();
+    }
 }

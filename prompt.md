@@ -2,6 +2,19 @@
 
 Read this file at the start of every new chat, Codex session, or VS Code agent session. Before EVERY commit, update this file with the actual current work, validation, remaining tasks and delivery state. Commit the updated prompt with the work. Do not merely change a timestamp or copy old results as fresh validation.
 
+## Stream recovery (STB-FLG-031, 2026-12-12)
+
+Local check-in on a9b08fa. AXI clear retains the offered frame. Reset aborts
+interrupted AXI and Ethernet transmissions. Cancellation preserves buffered
+bytes and disposal releases outstanding waits. See [verification and usage](docs/protocol-isolation.md).
+Windows Release with SDK 11.0.101 outside the checkout (11.0.100 unavailable,
+pin unchanged) passed 748/748 including ten new cases and VeloSim direct.
+The net11 audit probe passed 192 seeded trials. Managed Protocols coverage
+was 81.10% lines and 68.58% branches. Both manual mutations were detected.
+StrictDoc exported 196 pages in WSL. The requirement remains draft.
+Repeat under the exact pin and on Linux for cross-platform evidence.
+No separate Verilator run, push, hosted CI or PR changes.
+
 ## PCIe readiness and tag recovery (STB-FLG-030, 2026-12-12)
 
 Local check-in on add98b1. PciePort.WaitForRequestReadyAsync optionally stalls

@@ -538,3 +538,18 @@ RELATIONS:
   VALUE: src/SharpTestBench.Protocols/Pcie/PcieCore.cs
 - TYPE: File
   VALUE: tests/SharpTestBench.Tests/ProtocolTagRecoveryTests.cs
+
+[REQUIREMENT]
+UID: STB-FLG-031
+STATUS: Draft
+TITLE: Stream frame ownership across clear, reset and cancellation
+STATEMENT: The AXI-Stream source shall retain an offered frame through its last beat on clear. AXI-Stream, MII, GMII, RGMII and XGMII endpoints shall discard interrupted frames on sampled reset, cancel interrupted transmit completions, preserve waiting frames and restart receive timing. Pre-canceled operations shall not consume or enqueue frames. Canceled AXI byte reads shall preserve the buffered prefix. Disposal shall release pending operations. See docs/protocol-isolation.md for verification.
+RELATIONS:
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/AxiStream.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/Ethernet/EthInterfaces.cs
+- TYPE: File
+  VALUE: src/SharpTestBench.Protocols/StreamSignal.cs
+- TYPE: File
+  VALUE: tests/SharpTestBench.Tests/ProtocolStreamRecoveryTests.cs
